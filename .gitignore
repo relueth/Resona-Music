@@ -1,0 +1,21 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.antigravity/
+
+# Android build intermediates & private signing keystore
+build-apk/obj/
+build-apk/bin/
+build-apk/gen/
+build-apk/app-*.apk
+build-apk/res_compiled.zip
+build-apk/unsigned.apk
+build-apk/classes.dex
+build-apk/resona-release.jks
+public/downloads/*.apk
+public/downloads/version.json

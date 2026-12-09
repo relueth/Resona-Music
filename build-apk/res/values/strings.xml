@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Resona Music</string>
+    <string name="widget_name">Resona プレイヤー</string>
+    <string name="app_description">Modern Android YouTube Music Player</string>
+</resources>

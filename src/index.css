@@ -1,0 +1,291 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --ytm-bg: #030303;
+    --ytm-surface: #0f0f0f;
+    --ytm-elevated: #212121;
+    --ytm-accent: #ff0033;
+    --ytm-text-primary: #ffffff;
+    --ytm-text-secondary: #aaaaaa;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+    overscroll-behavior: none;
+    -webkit-overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #030303;
+    color: #ffffff;
+    scrollbar-width: none;
+  }
+
+  input, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Hide scrollbars for sleek streaming-app appearance */
+::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth entry animations */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-up {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ytm-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ytm-bar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ytm-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ytm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ytm-like {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.32);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.14s ease-out both;
+}
+
+.animate-scale-up {
+  animation: scale-up 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-up {
+  animation: slide-up 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ytm-sheet-up {
+  animation: ytm-sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ytm-bar-in {
+  animation: ytm-bar-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ytm-tab-in {
+  animation: ytm-tab-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ytm-pop {
+  animation: ytm-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ytm-like {
+  animation: ytm-like 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ytm-press {
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ytm-press:active {
+  transform: scale(0.9);
+}
+
+/* Vinyl rotation animation */
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 20s linear infinite;
+}
+
+.animate-spin-paused {
+  animation-play-state: paused;
+}
+
+/* YouTube Music Animated Equalizer Bars (GPU scaleY-only to prevent layout thrash) */
+@keyframes eq-bounce-1 {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(0.95); }
+}
+
+@keyframes eq-bounce-2 {
+  0%, 100% { transform: scaleY(0.85); }
+  45% { transform: scaleY(0.3); }
+  75% { transform: scaleY(1); }
+}
+
+@keyframes eq-bounce-3 {
+  0%, 100% { transform: scaleY(0.45); }
+  35% { transform: scaleY(0.9); }
+  70% { transform: scaleY(0.25); }
+}
+
+.eq-bar-1,
+.eq-bar-2,
+.eq-bar-3 {
+  height: 100%;
+  transform-origin: bottom;
+}
+
+.eq-bar-1 {
+  animation: eq-bounce-1 0.85s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+  animation: eq-bounce-2 0.72s ease-in-out infinite;
+}
+
+.eq-bar-3 {
+  animation: eq-bounce-3 0.92s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-scale-up,
+  .animate-slide-up,
+  .animate-ytm-sheet-up,
+  .animate-ytm-bar-in,
+  .animate-ytm-tab-in,
+  .animate-ytm-pop,
+  .animate-ytm-like,
+  .animate-spin-slow,
+  .eq-bar-1,
+  .eq-bar-2,
+  .eq-bar-3 {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .ytm-press {
+    transition: none !important;
+  }
+}
+
+/* Custom sleek YouTube Music range input */
+input[type="range"].ytm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].ytm-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+input[type="range"].ytm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  margin-top: -4.5px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].ytm-range:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+/* Ambient glow & ripple effect */
+.ambient-glow {
+  filter: blur(90px);
+  opacity: 0.3;
+}
