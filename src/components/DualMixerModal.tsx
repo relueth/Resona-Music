@@ -214,7 +214,7 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
                 </div>
                 <button
                   onClick={onToggleMainPlay}
-                  className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
                   <AnimatedPlayPauseIcon isPlaying={isMainPlaying} className="w-4 h-4" />
                 </button>
@@ -285,7 +285,7 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
                   </div>
                   <button
                     onClick={onToggleSubPlay}
-                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 active:scale-90 transition-transform duration-150 cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                   >
                     <AnimatedPlayPauseIcon isPlaying={isSubPlaying} className="w-4 h-4" />
                   </button>
@@ -409,7 +409,7 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
                   </select>
                   <button
                     onClick={onToggleNovelSpeak}
-                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <AnimatedPlayPauseIcon isPlaying={isNovelSpeaking} className="w-4 h-4" />
                   </button>

@@ -90,7 +90,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
   return (
     <div
       onClick={onClickBar}
-      className="fixed bottom-16 md:bottom-0 left-0 right-0 z-40 bg-[#212121] border-t border-white/[0.08] cursor-pointer select-none transition-colors hover:bg-[#262626] animate-ytm-bar-in"
+      className="fixed bottom-16 md:bottom-0 left-0 right-0 z-40 bg-[#212121] border-t border-white/[0.08] cursor-pointer select-none transition-colors hover:bg-[#262626]"
     >
       {/* YouTube Music Iconic Top Red Progress Scrubber */}
       <div
@@ -132,7 +132,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           {onOpenAddToPlaylist && (
             <button
               onClick={() => onOpenAddToPlaylist(currentTrack)}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:bg-white/10 active:scale-90 transition-[transform,colors] duration-150"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:bg-white/10 transition-colors"
               title="プレイリストに追加"
               aria-label="プレイリストに追加"
             >
@@ -141,7 +141,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           )}
           <button
             onClick={onTogglePlay}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white active:bg-white/10 active:scale-90 transition-[transform,background-color] duration-150"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-white active:bg-white/10 transition-colors"
             title={isPlaying ? '一時停止' : '再生'}
             aria-label={isPlaying ? '一時停止' : '再生'}
           >
@@ -149,7 +149,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           </button>
           <button
             onClick={onNext}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:bg-white/10 active:scale-90 transition-[transform,colors] duration-150"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:bg-white/10 transition-colors"
             title="次の曲"
             aria-label="次の曲"
           >
@@ -165,7 +165,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           {onPrevious && (
             <button
               onClick={onPrevious}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
               title="前の曲"
             >
               <SkipBack className="w-4 h-4 fill-current" />
@@ -174,7 +174,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
 
           <button
             onClick={onTogglePlay}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-90 transition-[transform,background-color] duration-150 cursor-pointer"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
             title={isPlaying ? '一時停止' : '再生'}
           >
             <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-6 h-6" />
@@ -182,7 +182,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
 
           <button
             onClick={onNext}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
             title="次の曲"
           >
             <SkipForward className="w-4 h-4 fill-current" />
@@ -237,22 +237,19 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
               {onToggleLike && (
                 <button
                   onClick={onToggleLike}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-[transform,colors] duration-150 cursor-pointer ${
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isLiked ? 'text-white' : 'text-neutral-400 hover:text-white hover:bg-white/10'
                   }`}
                   title={isLiked ? '高評価を取り消す' : '高く評価'}
                 >
-                  <Heart
-                    key={isLiked ? 'bar-liked' : 'bar-unliked'}
-                    className={`w-[18px] h-[18px] ${isLiked ? 'fill-[#ff0033] text-[#ff0033] animate-ytm-like' : ''}`}
-                  />
+                  <Heart className={`w-[18px] h-[18px] ${isLiked ? 'fill-[#ff0033] text-[#ff0033]' : ''}`} />
                 </button>
               )}
 
               {onOpenAddToPlaylist && (
                 <button
                   onClick={() => onOpenAddToPlaylist(currentTrack)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                   title="プレイリストに保存"
                   aria-label="プレイリストに追加"
                 >

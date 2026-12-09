@@ -251,7 +251,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
           {/* Result Card */}
           {result && (
             <div
-              className={`p-4 rounded-xl border space-y-3 animate-ytm-pop ${
+              className={`p-4 rounded-xl border space-y-3 animate-fade-in ${
                 result.error
                   ? 'bg-red-500/10 border-red-500/30'
                   : result.hasUpdate

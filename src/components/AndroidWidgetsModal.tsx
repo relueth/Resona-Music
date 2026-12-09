@@ -194,19 +194,19 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
                 <div className="flex items-center justify-center sm:justify-start gap-2.5 mt-3">
                   <button
                     onClick={onPrevious}
-                    className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <SkipBack className="w-4 h-4 fill-current" />
                   </button>
                   <button
                     onClick={onTogglePlay}
-                    className="w-11 h-11 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                    className="w-11 h-11 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-5 h-5" />
                   </button>
                   <button
                     onClick={onNext}
-                    className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <SkipForward className="w-4 h-4 fill-current" />
                   </button>
@@ -277,19 +277,19 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
               <div className="flex items-center gap-1 pr-1 shrink-0">
                 <button
                   onClick={onPrevious}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:text-white transition-colors cursor-pointer"
                 >
                   <SkipBack className="w-3.5 h-3.5 fill-current" />
                 </button>
                 <button
                   onClick={onTogglePlay}
-                  className="w-9 h-9 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-4 h-4" />
                 </button>
                 <button
                   onClick={onNext}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:text-white active:scale-90 transition-[transform,colors] duration-150 cursor-pointer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:text-white transition-colors cursor-pointer"
                 >
                   <SkipForward className="w-3.5 h-3.5 fill-current" />
                 </button>

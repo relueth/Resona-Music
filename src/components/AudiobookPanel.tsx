@@ -198,7 +198,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
   const sourceLabel = (s: string) => (s === 'narou' ? '小説家になろう' : s === 'kakuyomu' ? 'カクヨム' : 'テキスト');
 
   return (
-    <div className="space-y-8 animate-ytm-tab-in">
+    <div className="space-y-8">
       {/* Amazon Music Audiobook Style Hero */}
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#2a190a] via-[#1c0f13] to-[#0b0f1d] border border-white/[0.08] p-6 sm:p-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
@@ -220,7 +220,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
             {activeWork && (
               <button
                 onClick={onOpenPlayer}
-                className="px-5 py-2.5 rounded-full bg-white hover:bg-neutral-200 text-black text-sm font-bold flex items-center gap-2 active:scale-95 transition-[transform,background-color] duration-150 cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-white hover:bg-neutral-200 text-black text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <AnimatedPlayPauseIcon isPlaying={isSpeaking} className="w-4 h-4" />
                 朗読プレイヤーを開く
@@ -260,7 +260,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={onToggleSpeak}
-              className="w-10 h-10 rounded-full bg-white text-black hover:bg-neutral-200 flex items-center justify-center active:scale-90 transition-[transform,background-color] duration-150 cursor-pointer"
+              className="w-10 h-10 rounded-full bg-white text-black hover:bg-neutral-200 flex items-center justify-center transition-colors cursor-pointer"
             >
               <AnimatedPlayPauseIcon isPlaying={isSpeaking} className="w-4 h-4" />
             </button>
@@ -602,11 +602,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
             {/* Left: Cover & Transport */}
             <div className="flex flex-col justify-between shrink-0 lg:py-2 space-y-4">
               <div className="flex lg:flex-col items-center lg:items-start gap-4">
-                <div
-                  className={`w-20 h-28 lg:w-52 lg:h-72 rounded-xl bg-gradient-to-br ${activeWork.coverGradient} p-3 lg:p-5 flex flex-col justify-between shrink-0 shadow-2xl border border-white/15 lg:mx-auto transform-gpu transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isSpeaking ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-90'
-                  }`}
-                >
+                <div className={`w-20 h-28 lg:w-52 lg:h-72 rounded-xl bg-gradient-to-br ${activeWork.coverGradient} p-3 lg:p-5 flex flex-col justify-between shrink-0 shadow-2xl border border-white/15 lg:mx-auto`}>
                   <span className="text-[9px] lg:text-xs font-bold text-white/75 uppercase tracking-wider">
                     {sourceLabel(activeWork.source)}
                   </span>
@@ -658,7 +654,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                     onStartChapter(activeWork, Math.max(0, activeChapter.chapterIdx - 1), 0, isSpeaking)
                   }
                   disabled={activeChapter.chapterIdx <= 0}
-                  className="w-10 h-10 rounded-full hover:bg-white/10 disabled:opacity-30 flex items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-10 h-10 rounded-full hover:bg-white/10 disabled:opacity-30 flex items-center justify-center transition-colors cursor-pointer"
                   title="前の話"
                 >
                   <SkipBack className="w-5 h-5 fill-current" />
@@ -666,7 +662,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
 
                 <button
                   onClick={() => onJumpParagraph(Math.max(0, activeParagraphIdx - 1))}
-                  className="w-11 h-11 rounded-full hover:bg-white/10 flex flex-col items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-11 h-11 rounded-full hover:bg-white/10 flex flex-col items-center justify-center transition-colors cursor-pointer"
                   title="前の段落へ戻る"
                 >
                   <RotateCcw className="w-5 h-5" />
@@ -675,11 +671,9 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
 
                 <button
                   onClick={onToggleSpeak}
-                  className={`w-16 h-16 bg-white hover:bg-neutral-200 text-black flex items-center justify-center shadow-xl active:scale-90 transition-[border-radius,transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
-                    isSpeaking ? 'rounded-[22px]' : 'rounded-full'
-                  }`}
+                  className="w-16 h-16 rounded-full bg-white hover:bg-neutral-200 active:bg-neutral-300 text-black flex items-center justify-center shadow-xl transition-colors cursor-pointer"
                 >
-                  <AnimatedPlayPauseIcon isPlaying={isSpeaking} className="w-7 h-7" playOffsetClass="translate-x-[2px]" />
+                  <AnimatedPlayPauseIcon isPlaying={isSpeaking} className="w-8 h-8" />
                 </button>
 
                 <button
@@ -688,7 +682,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                       Math.min(Math.max(0, activeChapter.paragraphs.length - 1), activeParagraphIdx + 1)
                     )
                   }
-                  className="w-11 h-11 rounded-full hover:bg-white/10 flex flex-col items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-11 h-11 rounded-full hover:bg-white/10 flex flex-col items-center justify-center transition-colors cursor-pointer"
                   title="次の段落へ進む"
                 >
                   <RotateCw className="w-5 h-5" />
@@ -699,7 +693,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                   onClick={() =>
                     onStartChapter(activeWork, activeChapter.chapterIdx + 1, 0, isSpeaking)
                   }
-                  className="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center active:scale-90 transition-transform duration-150 cursor-pointer"
+                  className="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
                   title="次の話"
                 >
                   <SkipForward className="w-5 h-5 fill-current" />
@@ -778,7 +772,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                     </div>
                     <button
                       onClick={onToggleMainPlay}
-                      className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center shrink-0 active:scale-90 transition-transform duration-150 cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     >
                       <AnimatedPlayPauseIcon isPlaying={isMainPlaying} className="w-3.5 h-3.5" />
                     </button>

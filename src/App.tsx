@@ -1274,7 +1274,7 @@ export default function App() {
       <div
         key={`${track.id}-${idx}`}
         onClick={() => playTrack(track, queueList)}
-        className={`group flex items-center justify-between gap-2 px-2 py-2 rounded-lg cursor-pointer active:scale-[0.99] transition-[background-color,transform] duration-150 ${
+        className={`group flex items-center justify-between gap-2 px-2 py-2 rounded-lg cursor-pointer transition-colors ${
           isCurrent ? 'bg-white/[0.1]' : 'hover:bg-white/[0.06]'
         }`}
       >
@@ -1325,16 +1325,13 @@ export default function App() {
         <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => toggleLikeTrackId(track.id)}
-            className={`w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-90 transition-[transform,colors] duration-150 cursor-pointer ${
+            className={`w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer ${
               isLiked ? 'text-[#ff0033]' : 'text-neutral-400 hover:text-white hidden sm:flex'
             }`}
             title="お気に入り"
             aria-label="お気に入り"
           >
-            <Heart
-              key={isLiked ? `liked-${track.id}` : `unliked-${track.id}`}
-              className={`w-4 h-4 ${isLiked ? 'fill-current animate-ytm-like' : ''}`}
-            />
+            <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
           </button>
           <button
             onClick={(e) => {
@@ -1685,7 +1682,7 @@ export default function App() {
         <main className={`flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 pt-2 ${currentTrack ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10'}`}>
           {/* ================= HOME ================= */}
           {activeTab === 'home' && (
-            <div className="space-y-10 animate-ytm-tab-in">
+            <div className="space-y-10">
               {/* Mood Chips Row */}
               <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pt-1">
                 {MOOD_CHIPS.map((chip) => {
@@ -1878,7 +1875,7 @@ export default function App() {
 
           {/* ================= SEARCH ================= */}
           {activeTab === 'search' && (
-            <div className="space-y-7 animate-ytm-tab-in">
+            <div className="space-y-7">
               {/* Mobile Search Bar */}
               <div className="md:hidden relative pt-1">
                 <form
@@ -2179,7 +2176,7 @@ export default function App() {
 
           {/* ================= FEELINGS ================= */}
           {activeTab === 'feelings' && (
-            <div className="space-y-8 animate-ytm-tab-in">
+            <div className="space-y-8">
               <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-purple-900/50 via-[#140a1f] to-[#030303] border border-white/[0.06] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-5">
                 <div className="absolute -left-10 -top-10 w-56 h-56 rounded-full bg-purple-600/25 blur-3xl pointer-events-none" />
                 <div className="relative max-w-xl">
@@ -2241,7 +2238,7 @@ export default function App() {
 
           {/* ================= LIBRARY ================= */}
           {activeTab === 'library' && (
-            <div className="space-y-6 animate-ytm-tab-in">
+            <div className="space-y-6">
               <div className="flex items-center justify-between gap-3 pt-1">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">ライブラリ</h1>
                 <button
@@ -2571,12 +2568,12 @@ export default function App() {
             <button
               key={`mnav-${item.id}`}
               onClick={() => setActiveTab(item.id)}
-              className="flex flex-col items-center justify-center gap-1 active:scale-90 transition-transform duration-150 cursor-pointer"
+              className="flex flex-col items-center justify-center gap-1 cursor-pointer"
               aria-label={item.label}
             >
               <span
-                className={`w-12 h-7 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  active ? 'bg-white/[0.14] text-white scale-100' : 'text-neutral-400 scale-95'
+                className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors ${
+                  active ? 'bg-white/[0.14] text-white' : 'text-neutral-400'
                 }`}
               >
                 <Icon className={`w-[21px] h-[21px] ${active ? 'stroke-[2.4]' : ''}`} />

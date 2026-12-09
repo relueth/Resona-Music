@@ -424,15 +424,10 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
         >
           {/* Artwork / Vinyl Display */}
           <div className="flex-1 lg:flex-none flex items-center justify-center py-3 sm:py-4 min-h-0">
-            <div
-              className={`relative w-full max-w-[290px] sm:max-w-[350px] lg:max-w-[380px] aspect-square flex items-center justify-center transform-gpu transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isPlaying ? 'scale-100 opacity-100' : 'scale-[0.88] opacity-90'
-              }`}
-            >
+            <div className="relative w-full max-w-[290px] sm:max-w-[350px] lg:max-w-[380px] aspect-square flex items-center justify-center">
               {isVinylMode ? (
                 <div
-                  key={`vinyl-${currentTrack.id}`}
-                  className={`w-full h-full rounded-full bg-neutral-950 border-[6px] border-neutral-800/90 shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex items-center justify-center cursor-pointer animate-ytm-pop ${
+                  className={`w-full h-full rounded-full bg-neutral-950 border-[6px] border-neutral-800/90 shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex items-center justify-center cursor-pointer ${
                     isPlaying ? 'animate-spin-slow' : 'animate-spin-paused'
                   }`}
                   onClick={() => setIsVinylMode(false)}
@@ -450,14 +445,13 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
                 </div>
               ) : (
                 <div
-                  key={`art-${currentTrack.id}`}
                   onClick={() => setIsVinylMode(true)}
-                  className="w-full h-full rounded-xl overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.8)] bg-neutral-900 cursor-pointer relative group animate-ytm-pop"
+                  className="w-full h-full rounded-xl overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.8)] bg-neutral-900 cursor-pointer relative group"
                 >
                   <img
                     src={currentTrack.thumbnail}
                     alt={currentTrack.title}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    className="w-full h-full object-cover"
                   />
                 </div>
               )}
@@ -468,7 +462,7 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
           <div className="w-full shrink-0 space-y-4 pt-2">
             {/* Title + Artist + Like / Add to Playlist */}
             <div className="flex items-start justify-between gap-3">
-              <div key={`meta-${currentTrack.id}`} className="min-w-0 flex-1 animate-ytm-pop">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-xl sm:text-2xl font-bold text-white truncate tracking-tight leading-snug">
                   {currentTrack.title}
                 </h2>
@@ -500,13 +494,10 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
                 )}
                 <button
                   onClick={onToggleLike}
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-300 hover:text-white hover:bg-white/10 transition-[transform,background-color,color] duration-150 active:scale-90 cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
                   title={isLiked ? 'お気に入り解除' : 'お気に入り'}
                 >
-                  <Heart
-                    key={isLiked ? 'liked' : 'unliked'}
-                    className={`w-5 h-5 ${isLiked ? 'fill-[#ff0033] text-[#ff0033] animate-ytm-like' : ''}`}
-                  />
+                  <Heart className={`w-5 h-5 ${isLiked ? 'fill-[#ff0033] text-[#ff0033]' : ''}`} />
                 </button>
               </div>
             </div>
@@ -606,27 +597,25 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
               {/* Previous */}
               <button
                 onClick={onPrevious}
-                className="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-90 active:-translate-x-0.5 transition-[transform,background-color] duration-150 cursor-pointer"
+                className="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
                 aria-label="前の曲"
               >
                 <SkipBack className="w-7 h-7 fill-current" />
               </button>
 
-              {/* Iconic Pure White Play/Pause Circle with Material You shape morph */}
+              {/* Iconic Pure White Play/Pause Circle (YouTube Music SVG morph) */}
               <button
                 onClick={onTogglePlay}
-                className={`w-16 h-16 sm:w-[68px] sm:h-[68px] bg-white hover:bg-neutral-200 text-black flex items-center justify-center shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-[border-radius,transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer ${
-                  isPlaying ? 'rounded-[22px]' : 'rounded-full'
-                }`}
+                className="w-16 h-16 sm:w-[68px] sm:h-[68px] rounded-full bg-white hover:bg-neutral-200 active:bg-neutral-300 text-black flex items-center justify-center shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-colors cursor-pointer"
                 aria-label={isPlaying ? '一時停止' : '再生'}
               >
-                <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-7 h-7" playOffsetClass="translate-x-[2px]" />
+                <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-8 h-8" />
               </button>
 
               {/* Next */}
               <button
                 onClick={onNext}
-                className="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-90 active:translate-x-0.5 transition-[transform,background-color] duration-150 cursor-pointer"
+                className="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
                 aria-label="次の曲"
               >
                 <SkipForward className="w-7 h-7 fill-current" />
@@ -699,12 +688,12 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
                   e.stopPropagation();
                   onTogglePlay();
                 }}
-                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shrink-0 active:scale-90 transition-transform duration-150"
+                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shrink-0 active:bg-neutral-300 transition-colors"
               >
-                <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-4 h-4" playOffsetClass="translate-x-[1px]" />
+                <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-4 h-4" />
               </button>
             </div>
-            <div key={`mpanel-${mobilePanel}`} className="flex-1 flex flex-col min-h-0 animate-ytm-tab-in">
+            <div className="flex-1 flex flex-col min-h-0">
               {renderPanelContent(mobilePanel, mobileLyricsRef)}
             </div>
           </div>
@@ -735,7 +724,7 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
               );
             })}
           </div>
-          <div key={`rtab-${rightTab}`} className="flex-1 flex flex-col min-h-0 animate-ytm-tab-in">
+          <div className="flex-1 flex flex-col min-h-0">
             {renderPanelContent(rightTab, lyricsContainerRef)}
           </div>
         </div>

@@ -150,19 +150,19 @@ export const PocketModeModal: React.FC<PocketModeModalProps> = ({
           <div className="flex items-center gap-6 mt-4 animate-fade-in">
             <button
               onClick={onPrevious}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-200 active:scale-90 transition-[transform,colors] duration-150"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-200 transition-colors"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
             <button
               onClick={onTogglePlay}
-              className="w-14 h-14 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 flex items-center justify-center active:scale-90 transition-transform duration-150"
+              className="w-14 h-14 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 flex items-center justify-center transition-colors"
             >
               <AnimatedPlayPauseIcon isPlaying={isPlaying} className="w-6 h-6" />
             </button>
             <button
               onClick={onNext}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-200 active:scale-90 transition-[transform,colors] duration-150"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-200 transition-colors"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
