@@ -1,0 +1,217 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+import {defineConfig, Plugin} from 'vite';
+import { searchNovelsServer, fetchNovelWorkServer, fetchNovelChapterServer } from './server/novelApi';
+
+function youtubeApiPlugin(): Plugin {
+  const handleApiRequest = async (req: any, res: any, next: () => void) => {
+    const urlStr = req.url || '';
+    if (urlStr.startsWith('/api/youtube/search')) {
+      try {
+        const parsedUrl = new URL(urlStr, 'http://localhost');
+        const query = (parsedUrl.searchParams.get('q') || '').trim();
+        if (!query) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ results: [] }));
+          return;
+        }
+
+        const response = await fetch('https://www.youtube.com/youtubei/v1/search', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          },
+          body: JSON.stringify({
+            context: {
+              client: {
+                clientName: 'WEB',
+                clientVersion: '2.20240101.00.00',
+                hl: 'ja',
+                gl: 'JP',
+              },
+            },
+            query,
+          }),
+        });
+
+        const data: any = await response.json();
+        const sections =
+          data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+
+        const results: any[] = [];
+        for (const section of sections) {
+          const items = section.itemSectionRenderer?.contents || [];
+          for (const item of items) {
+            const vr = item.videoRenderer;
+            if (vr && vr.videoId) {
+              const title =
+                vr.title?.runs?.map((r: any) => r.text).join('') ||
+                vr.title?.simpleText ||
+                'Unknown Track';
+              const artist =
+                vr.ownerText?.runs?.map((r: any) => r.text).join('') ||
+                vr.longBylineText?.runs?.map((r: any) => r.text).join('') ||
+                'YouTube Artist';
+
+              const durationText = vr.lengthText?.simpleText || '';
+              let durationSeconds = 210;
+              if (durationText) {
+                const parts = durationText.split(':').map(Number);
+                if (parts.length === 2) {
+                  durationSeconds = parts[0] * 60 + parts[1];
+                } else if (parts.length === 3) {
+                  durationSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+                }
+              }
+
+              const thumbnails = vr.thumbnail?.thumbnails || [];
+              const thumbnail =
+                thumbnails[thumbnails.length - 1]?.url ||
+                `https://img.youtube.com/vi/${vr.videoId}/hqdefault.jpg`;
+
+              const viewCountText = vr.viewCountText?.simpleText || '';
+              const publishedTimeText = vr.publishedTimeText?.simpleText || '';
+
+              results.push({
+                id: `yt-${vr.videoId}`,
+                youtubeId: vr.videoId,
+                title,
+                artist,
+                album: 'YouTube Stream',
+                duration: durationSeconds,
+                durationText,
+                thumbnail,
+                genre: 'YouTube Music',
+                moodTags: ['chill', 'focus', 'motivate'],
+                energy: 'mid',
+                audioBitrate: '256kbps (Direct Master)',
+                viewCountText,
+                publishedTimeText,
+              });
+            }
+          }
+        }
+
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ results }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Search failed', results: [] }));
+      }
+      return;
+    }
+
+    if (urlStr.startsWith('/api/youtube/suggest')) {
+      try {
+        const parsedUrl = new URL(urlStr, 'http://localhost');
+        const query = (parsedUrl.searchParams.get('q') || '').trim();
+        if (!query) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ suggestions: [] }));
+          return;
+        }
+        const resp = await fetch(
+          `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(query)}`
+        );
+        const data: any = resp.ok ? await resp.json() : [];
+        const suggestions = Array.isArray(data[1]) ? data[1] : [];
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ suggestions }));
+      } catch {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ suggestions: [] }));
+      }
+      return;
+    }
+
+    if (urlStr.startsWith('/api/novel/search')) {
+      try {
+        const parsedUrl = new URL(urlStr, 'http://localhost');
+        const q = (parsedUrl.searchParams.get('q') || '').trim();
+        const source = (parsedUrl.searchParams.get('source') || 'all') as 'all' | 'narou' | 'kakuyomu';
+        const results = await searchNovelsServer(q, source);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ results }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: err?.message || 'Novel search failed', results: [] }));
+      }
+      return;
+    }
+
+    if (urlStr.startsWith('/api/novel/work')) {
+      try {
+        const parsedUrl = new URL(urlStr, 'http://localhost');
+        const url = (parsedUrl.searchParams.get('url') || '').trim();
+        const page = Number(parsedUrl.searchParams.get('page') || '1') || 1;
+        const work = await fetchNovelWorkServer(url, page);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ work }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: err?.message || 'Novel load failed' }));
+      }
+      return;
+    }
+
+    if (urlStr.startsWith('/api/novel/chapter')) {
+      try {
+        const parsedUrl = new URL(urlStr, 'http://localhost');
+        const url = (parsedUrl.searchParams.get('url') || '').trim();
+        const chapter = await fetchNovelChapterServer(url);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ chapter }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: err?.message || 'Chapter load failed' }));
+      }
+      return;
+    }
+
+    next();
+  };
+
+  return {
+    name: 'youtube-api-plugin',
+    configureServer(server) {
+      server.middlewares.use(handleApiRequest);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handleApiRequest);
+    },
+  };
+}
+
+export default defineConfig(() => {
+  return {
+    base: './',
+    plugins: [react(), tailwindcss(), youtubeApiPlugin()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+    server: {
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      hmr: process.env.DISABLE_HMR !== 'true',
+      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+  };
+});
