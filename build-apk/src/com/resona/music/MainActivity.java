@@ -18,6 +18,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
@@ -467,11 +468,71 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getNativeTtsVoices() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            if (novelTts == null || !isNovelTtsReady || Build.VERSION.SDK_INT < 21) {
+                return arr.toString();
+            }
+            try {
+                java.util.Set<Voice> voices = novelTts.getVoices();
+                if (voices == null) return arr.toString();
+                java.util.List<Voice> jpVoices = new java.util.ArrayList<Voice>();
+                for (Voice v : voices) {
+                    if (v == null || v.getLocale() == null) continue;
+                    String lang = v.getLocale().getLanguage();
+                    if ("ja".equalsIgnoreCase(lang) || "jpn".equalsIgnoreCase(lang)) {
+                        if (!v.isNetworkConnectionRequired() || v.getQuality() >= Voice.QUALITY_NORMAL) {
+                            jpVoices.add(v);
+                        }
+                    }
+                }
+                java.util.Collections.sort(jpVoices, new java.util.Comparator<Voice>() {
+                    @Override
+                    public int compare(Voice a, Voice b) {
+                        int netCmp = Boolean.compare(a.isNetworkConnectionRequired(), b.isNetworkConnectionRequired());
+                        if (netCmp != 0) return netCmp;
+                        return a.getName().compareToIgnoreCase(b.getName());
+                    }
+                });
+                int idx = 1;
+                for (Voice v : jpVoices) {
+                    org.json.JSONObject item = new org.json.JSONObject();
+                    String kind = v.isNetworkConnectionRequired() ? "オンライン高音質" : "端末内・オフライン";
+                    item.put("name", "日本語 音声 " + idx + " (" + kind + ")");
+                    item.put("voiceURI", v.getName());
+                    item.put("lang", v.getLocale().toLanguageTag());
+                    arr.put(item);
+                    idx++;
+                    if (idx > 16) break;
+                }
+            } catch (Throwable t) {}
+            return arr.toString();
+        }
+
+        @JavascriptInterface
         public void speakNovelText(String text, float rate, float pitch, String utteranceId) {
+            speakNovelTextWithVoice(text, rate, pitch, "", utteranceId);
+        }
+
+        @JavascriptInterface
+        public void speakNovelTextWithVoice(String text, float rate, float pitch, String voiceName, String utteranceId) {
             if (novelTts == null || !isNovelTtsReady || text == null) return;
             try {
                 novelTts.setSpeechRate(Math.max(0.5f, Math.min(2.5f, rate)));
                 novelTts.setPitch(Math.max(0.5f, Math.min(2.0f, pitch)));
+                if (Build.VERSION.SDK_INT >= 21 && voiceName != null && !voiceName.isEmpty()) {
+                    try {
+                        java.util.Set<Voice> voices = novelTts.getVoices();
+                        if (voices != null) {
+                            for (Voice v : voices) {
+                                if (v != null && voiceName.equals(v.getName())) {
+                                    novelTts.setVoice(v);
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 if (Build.VERSION.SDK_INT >= 21) {
                     Bundle params = new Bundle();
                     novelTts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);

@@ -53,6 +53,7 @@ import { setupMediaSession, updateMediaSessionPlaybackState, updateMediaSessionP
 import { recordMoodListenEvent, recommendTracksByMood } from './utils/moodEngine';
 import { playbackClock } from './utils/playbackClock';
 import { fetchNovelWork, fetchNovelChapter } from './utils/novelApi';
+import { prefetchNovelChapters } from './utils/novelOfflineCache';
 import { novelTts } from './utils/novelTts';
 
 import { UnifiedAudioEngine, UnifiedAudioEngineRef } from './components/UnifiedAudioEngine';
@@ -218,8 +219,21 @@ export default function App() {
       return 1.0;
     }
   });
-  const [novelPitch, setNovelPitch] = useState<number>(1.0);
-  const [novelVoiceURI, setNovelVoiceURI] = useState<string>('');
+  const [novelPitch, setNovelPitch] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('resona_novel_pitch');
+      return saved ? Math.min(1.5, Math.max(0.7, parseFloat(saved))) : 1.0;
+    } catch {
+      return 1.0;
+    }
+  });
+  const [novelVoiceURI, setNovelVoiceURI] = useState<string>(() => {
+    try {
+      return localStorage.getItem('resona_novel_voice_uri') || '';
+    } catch {
+      return '';
+    }
+  });
   const [autoNextEpisode, setAutoNextEpisode] = useState<boolean>(true);
   const [sleepTimerMode, setSleepTimerMode] = useState<'off' | '5' | '15' | '30' | 'chapter'>('off');
 
@@ -228,6 +242,18 @@ export default function App() {
       localStorage.setItem('resona_novel_rate', String(novelRate));
     } catch {}
   }, [novelRate]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('resona_novel_pitch', String(novelPitch));
+    } catch {}
+  }, [novelPitch]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('resona_novel_voice_uri', novelVoiceURI);
+    } catch {}
+  }, [novelVoiceURI]);
 
   const [likedTrackIds, setLikedTrackIds] = useState<string[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -487,8 +513,59 @@ export default function App() {
     setQueue((prev) => [...prev, track]);
   };
 
-  // Synchronize MediaSession API (Lock screen & Bluetooth Earphone Remotes)
+  const isAudiobookRemoteTarget = Boolean(
+    activeNovel &&
+      activeChapter &&
+      ((isNovelSpeaking && !isPlaying) ||
+        !currentTrack ||
+        (!isPlaying && (isAudiobookPlayerOpen || activeTab === 'audiobook')))
+  );
+  const isAudiobookRemoteTargetRef = useRef(isAudiobookRemoteTarget);
+  isAudiobookRemoteTargetRef.current = isAudiobookRemoteTarget;
+  const activeChapterRef = useRef(activeChapter);
+  activeChapterRef.current = activeChapter;
+  const activeParagraphIdxRef = useRef(activeParagraphIdx);
+  activeParagraphIdxRef.current = activeParagraphIdx;
+  const isNovelSpeakingRef = useRef(isNovelSpeaking);
+  isNovelSpeakingRef.current = isNovelSpeaking;
+
+  // Synchronize MediaSession API (Lock screen & Bluetooth Earphone Remotes for Music & Audiobook)
   useEffect(() => {
+    if (isAudiobookRemoteTarget && activeNovel && activeChapter) {
+      const virtualTrack: Track = {
+        id: `novel-${activeNovel.id}-${activeChapter.chapterIdx}`,
+        title: `📖 ${activeChapter.title}`,
+        artist: `${activeNovel.title} • 朗読 (${activeParagraphIdx + 1}/${Math.max(1, activeChapter.paragraphs.length)}段落)`,
+        album: 'Super Music オーディオブック',
+        duration: Math.max(1, activeChapter.paragraphs.length),
+        durationText: '',
+        thumbnail: '',
+        youtubeId: '',
+        genre: 'Audiobook',
+        moodTags: [],
+        energy: 'low',
+      };
+      setupMediaSession(
+        virtualTrack,
+        {
+          onPlay: () => setIsNovelSpeaking(true),
+          onPause: () => setIsNovelSpeaking(false),
+          onNext: () => handleRemoteNovelNext(),
+          onPrevious: () => handleRemoteNovelPrev(),
+          onSeekForward: () => {
+            const ch = activeChapterRef.current;
+            if (!ch) return;
+            setActiveParagraphIdx((prev) => Math.min(Math.max(0, ch.paragraphs.length - 1), prev + 1));
+          },
+          onSeekBackward: () => {
+            setActiveParagraphIdx((prev) => Math.max(0, prev - 1));
+          },
+        },
+        true
+      );
+      return;
+    }
+
     setupMediaSession(
       currentTrack,
       {
@@ -502,20 +579,31 @@ export default function App() {
       },
       hideWidgetThumbnail
     );
-  }, [currentTrack, duration, queue, currentQueueIndex, hideWidgetThumbnail]);
+  }, [
+    isAudiobookRemoteTarget,
+    activeNovel,
+    activeChapter,
+    activeParagraphIdx,
+    currentTrack,
+    duration,
+    queue,
+    currentQueueIndex,
+    hideWidgetThumbnail,
+  ]);
 
   const repeatModeRef = useRef(repeatMode);
   repeatModeRef.current = repeatMode;
   const lastMediaSessionPosSyncRef = useRef<number>(0);
 
   useEffect(() => {
-    updateMediaSessionPlaybackState(isPlaying ? 'playing' : 'paused');
-    if (isPlaying) {
+    const anyPlaying = isPlaying || isNovelSpeaking;
+    updateMediaSessionPlaybackState(anyPlaying ? 'playing' : 'paused');
+    if (anyPlaying) {
       startBackgroundAudioKeepAlive();
     } else {
       stopBackgroundAudioKeepAlive();
     }
-  }, [isPlaying]);
+  }, [isPlaying, isNovelSpeaking]);
 
   // Keyboard Shortcuts for Headphone Remote Simulator
   useEffect(() => {
@@ -920,6 +1008,7 @@ export default function App() {
   }, []);
 
   const novelChapterLoadingRef = useRef<boolean>(false);
+  const novelPrefetchAbortRef = useRef<AbortController | null>(null);
 
   const handleStartNovelChapter = useCallback(
     async (work: NovelWork, chapterIdx: number, startParagraphIdx = 0, autoPlay = true) => {
@@ -938,7 +1027,7 @@ export default function App() {
       setIsAudiobookPlayerOpen(true);
 
       try {
-        const content = await fetchNovelChapter(chapterMeta.url);
+        const content = await fetchNovelChapter(chapterMeta.url, work.id);
         const enriched: NovelChapterContent = {
           ...content,
           workId: work.id,
@@ -968,6 +1057,16 @@ export default function App() {
         if (autoPlay && enriched.paragraphs.length > 0) {
           setIsNovelSpeaking(true);
         }
+
+        // Background auto-prefetch next 5 chapters into IndexedDB for offline subway/tunnel continuity
+        try {
+          novelPrefetchAbortRef.current?.abort();
+          const controller = new AbortController();
+          novelPrefetchAbortRef.current = controller;
+          prefetchNovelChapters(work, chapterIdx + 1, 5, fetchNovelChapter, undefined, controller.signal).catch(
+            () => {}
+          );
+        } catch {}
       } catch (err) {
         console.warn('Failed to load novel chapter:', err);
         showPlaylistToast('エピソード本文の読み込みに失敗しました');
@@ -977,6 +1076,26 @@ export default function App() {
     },
     []
   );
+
+  const handleRemoteNovelPrev = useCallback(() => {
+    const ch = activeChapterRef.current;
+    const work = activeNovelRef.current;
+    if (!ch) return;
+    if (activeParagraphIdxRef.current > 0) {
+      setActiveParagraphIdx((prev) => Math.max(0, prev - 1));
+    } else if (work && ch.chapterIdx > 0) {
+      handleStartNovelChapter(work, ch.chapterIdx - 1, 0, isNovelSpeakingRef.current);
+    }
+  }, [handleStartNovelChapter]);
+
+  const handleRemoteNovelNext = useCallback(() => {
+    const ch = activeChapterRef.current;
+    const work = activeNovelRef.current;
+    if (!ch || !work) return;
+    if (ch.chapterIdx + 1 < work.totalChapters) {
+      handleStartNovelChapter(work, ch.chapterIdx + 1, 0, isNovelSpeakingRef.current);
+    }
+  }, [handleStartNovelChapter]);
 
   // Persist reading paragraph progress in bookshelf and activeNovel
   useEffect(() => {
@@ -1142,25 +1261,50 @@ export default function App() {
       return false; // Tells Android to move task to back / minimize
     };
 
-    // 2. Android Widget / Notification / Lockscreen Remote Action Handlers
+    // 2. Android Widget / Notification / Lockscreen / Earphone Remote Action Handlers
     (window as any).onResonaPlayPause = () => {
-      setIsPlaying((prev) => !prev);
+      if (isAudiobookRemoteTargetRef.current) {
+        setIsNovelSpeaking((prev) => !prev);
+      } else {
+        setIsPlaying((prev) => !prev);
+      }
     };
     (window as any).onResonaPlay = () => {
-      setIsPlaying(true);
+      if (isAudiobookRemoteTargetRef.current) {
+        setIsNovelSpeaking(true);
+      } else {
+        setIsPlaying(true);
+      }
     };
     (window as any).onResonaPause = () => {
-      setIsPlaying(false);
+      if (isAudiobookRemoteTargetRef.current) {
+        setIsNovelSpeaking(false);
+      } else {
+        setIsPlaying(false);
+      }
     };
     (window as any).onResonaNext = () => {
-      handleNext();
+      if (isAudiobookRemoteTargetRef.current) {
+        handleRemoteNovelNext();
+      } else {
+        handleNext();
+      }
     };
     (window as any).onResonaPrev = () => {
-      handlePrevious();
+      if (isAudiobookRemoteTargetRef.current) {
+        handleRemoteNovelPrev();
+      } else {
+        handlePrevious();
+      }
     };
     (window as any).onResonaSeekTo = (seconds: number) => {
       if (typeof seconds === 'number' && Number.isFinite(seconds)) {
-        handleSeek(Math.max(0, seconds));
+        if (isAudiobookRemoteTargetRef.current && activeChapterRef.current) {
+          const maxIdx = Math.max(0, activeChapterRef.current.paragraphs.length - 1);
+          setActiveParagraphIdx(Math.max(0, Math.min(maxIdx, Math.floor(seconds))));
+        } else {
+          handleSeek(Math.max(0, seconds));
+        }
       }
     };
 
@@ -1193,11 +1337,33 @@ export default function App() {
     handlePrevious,
   ]);
 
-  // Sync current track state to Android Native MediaSession, Lockscreen Widget & Home Screen Widget
+  // Sync current Music or Audiobook state to Android Native MediaSession, Lockscreen & Widget
   useEffect(() => {
-    if (currentTrack && (window as any).ResonaNative) {
-      try {
-        const native = (window as any).ResonaNative;
+    const native = (window as any).ResonaNative;
+    if (!native) return;
+
+    try {
+      if (isAudiobookRemoteTarget && activeNovel && activeChapter) {
+        const title = `📖 ${activeChapter.title}`;
+        const total = Math.max(1, activeChapter.paragraphs.length);
+        const artist = `${activeNovel.title} • ${activeParagraphIdx + 1}/${total}段落`;
+        if (typeof native.updatePlaybackState === 'function') {
+          native.updatePlaybackState(
+            title,
+            artist,
+            isNovelSpeaking,
+            '',
+            total * 1000,
+            activeParagraphIdx * 1000,
+            true
+          );
+        } else if (typeof native.updateWidgetState === 'function') {
+          native.updateWidgetState(title, artist, isNovelSpeaking);
+        }
+        return;
+      }
+
+      if (currentTrack) {
         if (typeof native.updatePlaybackState === 'function') {
           native.updatePlaybackState(
             currentTrack.title,
@@ -1216,11 +1382,21 @@ export default function App() {
             native.updateNotification(currentTrack.title, currentTrack.artist);
           }
         }
-      } catch (err) {
-        console.warn('Native widget sync warning:', err);
       }
+    } catch (err) {
+      console.warn('Native widget sync warning:', err);
     }
-  }, [currentTrack, isPlaying, duration, hideWidgetThumbnail]);
+  }, [
+    isAudiobookRemoteTarget,
+    activeNovel,
+    activeChapter,
+    activeParagraphIdx,
+    isNovelSpeaking,
+    currentTrack,
+    isPlaying,
+    duration,
+    hideWidgetThumbnail,
+  ]);
 
   // Deferred query so typing in search box stays responsive at 60fps
   const deferredSearchQuery = useDeferredValue(searchQuery);

@@ -20,10 +20,18 @@ import {
   Layers,
   Headphones,
   RefreshCw,
+  Download,
+  CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { NovelWork, NovelChapterContent } from '../types/novel';
 import { Track } from '../types/music';
 import { searchNovels, fetchNovelWork, fetchNovelChapter } from '../utils/novelApi';
+import {
+  getCachedUrlsForWork,
+  clearCachedChaptersForWork,
+  prefetchNovelChapters,
+} from '../utils/novelOfflineCache';
 import { novelTts, TtsVoiceOption } from '../utils/novelTts';
 import { AnimatedPlayPauseIcon } from './AnimatedPlayPauseIcon';
 
@@ -104,6 +112,13 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
   const [inspectWork, setInspectWork] = useState<NovelWork | null>(null);
   const [playerSubTab, setPlayerSubTab] = useState<'reader' | 'chapters'>('reader');
   const [voices, setVoices] = useState<TtsVoiceOption[]>([]);
+  const [cachedUrls, setCachedUrls] = useState<Set<string>>(new Set());
+  const [prefetchState, setPrefetchState] = useState<{ active: boolean; done: number; total: number }>({
+    active: false,
+    done: 0,
+    total: 0,
+  });
+  const prefetchAbortRef = useRef<AbortController | null>(null);
   const activeParagraphRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -111,10 +126,53 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
       setVoices(novelTts.getJapaneseVoices());
     };
     loadVoices();
+    const retryTimer = setTimeout(loadVoices, 800);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
-  }, []);
+    return () => clearTimeout(retryTimer);
+  }, [isPlayerOpen]);
+
+  // Refresh offline cached chapter indicator for whichever work is currently inspected or active
+  const watchedWorkId = inspectWork?.id || activeWork?.id || '';
+  const refreshCachedUrls = async (workId: string) => {
+    if (!workId) {
+      setCachedUrls(new Set());
+      return;
+    }
+    const urls = await getCachedUrlsForWork(workId);
+    setCachedUrls(urls);
+  };
+
+  useEffect(() => {
+    refreshCachedUrls(watchedWorkId);
+  }, [watchedWorkId, activeChapter?.url]);
+
+  const handlePrefetchNext = async (work: NovelWork, startIdx: number, count = 10) => {
+    if (prefetchState.active) return;
+    prefetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    prefetchAbortRef.current = controller;
+    setPrefetchState({ active: true, done: 0, total: count });
+    try {
+      await prefetchNovelChapters(
+        work,
+        startIdx,
+        count,
+        fetchNovelChapter,
+        (done, total) => setPrefetchState({ active: true, done, total }),
+        controller.signal
+      );
+      await refreshCachedUrls(work.id);
+    } finally {
+      setPrefetchState({ active: false, done: 0, total: 0 });
+    }
+  };
+
+  const handleClearOfflineCache = async (workId: string) => {
+    await clearCachedChaptersForWork(workId);
+    await refreshCachedUrls(workId);
+  };
 
   // Scroll active paragraph smoothly inside reader
   useEffect(() => {
@@ -529,6 +587,30 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                       </>
                     )}
                   </button>
+                  <button
+                    onClick={() => handlePrefetchNext(inspectWork, inspectWork.lastReadChapterIdx ?? 0, 10)}
+                    disabled={prefetchState.active}
+                    className="px-4 py-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-200 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    title="次の10話分をオフライン保存"
+                  >
+                    <Download className={`w-3.5 h-3.5 ${prefetchState.active ? 'animate-bounce' : ''}`} />
+                    {prefetchState.active
+                      ? `先読み中 ${prefetchState.done}/${prefetchState.total}`
+                      : '次の10話を先読み保存'}
+                  </button>
+                  {cachedUrls.size > 0 && (
+                    <span className="px-3 py-1.5 rounded-full bg-white/[0.06] text-[11px] text-emerald-300 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" />
+                      保存済 {cachedUrls.size}話
+                      <button
+                        onClick={() => handleClearOfflineCache(inspectWork.id)}
+                        className="ml-1 text-neutral-400 hover:text-red-300 cursor-pointer"
+                        title="オフライン保存を削除"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -572,8 +654,15 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                   }}
                   className="py-2.5 px-3 rounded-lg hover:bg-white/[0.08] cursor-pointer flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-white truncate">{ch.title}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+                      <span className="truncate">{ch.title}</span>
+                      {cachedUrls.has(ch.url) && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold shrink-0">
+                          保存済
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-neutral-400">{ch.numberLabel}</div>
                   </div>
                   <Play className="w-4 h-4 text-neutral-400 shrink-0" />
@@ -776,6 +865,18 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                   title="声の高さ"
                 >
                   声の高さ {pitch.toFixed(1)}
+                </button>
+
+                <button
+                  onClick={() => handlePrefetchNext(activeWork, activeChapter.chapterIdx + 1, 10)}
+                  disabled={prefetchState.active}
+                  className="px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-200 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  title="次の10話分をオフライン保存"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {prefetchState.active
+                    ? `先読み ${prefetchState.done}/${prefetchState.total}`
+                    : `オフライン先読み${cachedUrls.size > 0 ? ` (${cachedUrls.size}話済)` : ''}`}
                 </button>
               </div>
 

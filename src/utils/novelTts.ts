@@ -1,14 +1,57 @@
 /**
  * Hybrid Text-To-Speech Narration Controller
- * Uses Android native TextToSpeech inside the APK (works when Web Speech API is unavailable)
+ * Uses Android native TextToSpeech inside the APK (with native Japanese voice selection)
  * and Web SpeechSynthesis API on desktop/mobile browsers.
- * Designed to play smoothly alongside background music without stealing audio focus.
+ * Formats web-novel text (Narou/Kakuyomu) so symbols, dividers, brackets, and inline ruby sound natural.
  */
 
 export interface TtsVoiceOption {
   name: string;
   voiceURI: string;
   lang: string;
+}
+
+/**
+ * Clean web-novel prose for natural Japanese TTS pronunciation:
+ * - Converts Narou/Kakuyomu inline ruby (`｜漢字《かんじ》` / `漢字《かんじ》`) to its reading.
+ * - Drops purely decorative divider lines (`――――`, `＊＊＊＊`, `＝＝＝＝`, etc.).
+ * - Turns long symbol runs (`……`, `――`, `・・・`) into gentle pauses (`、`).
+ * - Strips quotation brackets (`「」『』【】（）()《》〈〉`) so TTS never reads "かぎかっこ".
+ */
+export function formatTextForSpeech(raw: string): string {
+  if (!raw) return '';
+  let text = raw.replace(/\r?\n/g, ' ').trim();
+  if (!text) return '';
+
+  // 1. Convert inline ruby notation to reading: ｜漢字《ふりがな》 or 漢字《ふりがな》
+  text = text.replace(/[|｜]([^|｜《》\s]{1,20})《([^《》]{1,30})》/g, '$2');
+  text = text.replace(/([一-龥々ヶ]{1,12})《([ぁ-んァ-ヶー]{1,24})》/g, '$2');
+
+  // 2. Skip purely decorative divider / scene-break lines
+  const strippedCheck = text.replace(/[\s　\-―─━＝=＊*・…\.。、,~～〜☆★◇◆□■△▲▽▼○●◎※†‡\/\\|｜]+/g, '');
+  if (!strippedCheck) {
+    return '';
+  }
+
+  // 3. Turn long ellipsis / dash / wave runs into a natural short breath pause
+  text = text.replace(/[―─━\-]{2,}/g, '、');
+  text = text.replace(/[…・\.]{2,}/g, '、');
+  text = text.replace(/[~～〜]{2,}/g, 'ー');
+
+  // 4. Strip decorative symbols and brackets that TTS engines read literally
+  text = text.replace(/[「」『』【】《》〈〉（）()［］\[\]〔〕]/g, ' ');
+  text = text.replace(/[☆★◇◆□■△▲▽▼○●◎※†‡＊*＝=]/g, '');
+
+  // 5. Collapse excessive exclamation/question marks
+  text = text.replace(/[！!]{2,}/g, '！');
+  text = text.replace(/[？?]{2,}/g, '？');
+  text = text.replace(/[！!][？?]+|[？?][！!]+/g, '！');
+
+  // 6. Normalize spacing & repeated commas
+  text = text.replace(/、{2,}/g, '、').replace(/\s{2,}/g, ' ').trim();
+  text = text.replace(/^、+|、+$/g, '').trim();
+
+  return text;
 }
 
 class NovelTtsController {
@@ -32,7 +75,26 @@ class NovelTtsController {
   }
 
   getJapaneseVoices(): TtsVoiceOption[] {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    if (typeof window === 'undefined') return [];
+
+    // 1. Android Native TTS Japanese voices
+    try {
+      const n = (window as any).ResonaNative;
+      if (n && typeof n.getNativeTtsVoices === 'function') {
+        const raw = n.getNativeTtsVoices();
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((v: any) => ({
+            name: String(v.name || v.voiceURI || '日本語音声'),
+            voiceURI: String(v.voiceURI || ''),
+            lang: String(v.lang || 'ja-JP'),
+          }));
+        }
+      }
+    } catch {}
+
+    // 2. Web SpeechSynthesis Japanese voices
+    if (!('speechSynthesis' in window)) return [];
     try {
       const voices = window.speechSynthesis.getVoices();
       const jp = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
@@ -82,17 +144,19 @@ class NovelTtsController {
   ) {
     this.stop();
     const token = this.activeSessionToken;
-    const cleanText = (text || '').trim();
+    const cleanText = formatTextForSpeech(text);
     const rate = options.rate ?? 1.0;
     const pitch = options.pitch ?? 1.0;
+    const voiceURI = options.voiceURI || '';
     this.onFinishCallback = options.onEnd || null;
 
+    // Empty or decorative-only divider line: pause naturally and advance
     if (!cleanText) {
-      setTimeout(() => {
+      this.nativeKeepaliveTimer = window.setTimeout(() => {
         if (this.activeSessionToken === token) {
           this.onFinishCallback?.();
         }
-      }, 150);
+      }, 220);
       return;
     }
 
@@ -105,7 +169,12 @@ class NovelTtsController {
         }
       };
       try {
-        (window as any).ResonaNative.speakNovelText(cleanText, rate, pitch, utteranceId);
+        const native = (window as any).ResonaNative;
+        if (typeof native.speakNovelTextWithVoice === 'function') {
+          native.speakNovelTextWithVoice(cleanText, rate, pitch, voiceURI, utteranceId);
+        } else {
+          native.speakNovelText(cleanText, rate, pitch, utteranceId);
+        }
         return;
       } catch {}
     }
@@ -118,10 +187,10 @@ class NovelTtsController {
         utter.rate = Math.max(0.5, Math.min(2.5, rate));
         utter.pitch = Math.max(0.5, Math.min(2.0, pitch));
 
-        if (options.voiceURI) {
+        if (voiceURI) {
           const matched = window.speechSynthesis
             .getVoices()
-            .find((v) => v.voiceURI === options.voiceURI);
+            .find((v) => v.voiceURI === voiceURI);
           if (matched) utter.voice = matched;
         } else {
           const jp = window.speechSynthesis
@@ -137,7 +206,6 @@ class NovelTtsController {
         };
         utter.onerror = () => {
           if (this.activeSessionToken === token) {
-            // Advance gracefully rather than freezing
             setTimeout(() => {
               if (this.activeSessionToken === token) {
                 this.onFinishCallback?.();
