@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         // Start Background Service safely while Activity is in foreground
         try {
             Intent serviceIntent = new Intent(this, BackgroundAudioService.class);
-            serviceIntent.putExtra("title", "Resona Music");
+            serviceIntent.putExtra("title", "Super Music");
             serviceIntent.putExtra("artist", "バックグラウンド高音質再生 Ready");
             serviceIntent.putExtra("isPlaying", false);
             startService(serviceIntent);
@@ -524,7 +524,7 @@ public class MainActivity extends Activity {
         ) {
             ResonaMusicWidgetProvider.setHideThumbnail(context, hideThumbnail);
             Intent intent = new Intent(context, BackgroundAudioService.class);
-            intent.putExtra("title", title != null ? title : "Resona Music");
+            intent.putExtra("title", title != null ? title : "Super Music");
             intent.putExtra("artist", artist != null ? artist : "");
             intent.putExtra("isPlaying", isPlaying);
             intent.putExtra("hideThumbnail", hideThumbnail);

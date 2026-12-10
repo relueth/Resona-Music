@@ -31,7 +31,7 @@ public class BackgroundAudioService extends Service {
     private static final int NOTIF_ID = 1001;
     private static final String CHANNEL_ID = "resona_audio_playback";
 
-    private String currentTitle = "Resona Music";
+    private String currentTitle = "Super Music";
     private String currentArtist = "高音質バックグラウンド再生";
     private boolean currentIsPlaying = false;
     private long currentDurationMs = 210000L;
@@ -112,7 +112,7 @@ public class BackgroundAudioService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "Resona Music 再生コントロール",
+                "Super Music 再生コントロール",
                 NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("通知領域およびロック画面のメディアコントロールウィジェット");
@@ -236,7 +236,7 @@ public class BackgroundAudioService extends Service {
             MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Resona Music")
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Super Music")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, currentDurationMs);
             if (!hideThumbnail && currentArtwork != null) {
                 meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, currentArtwork);

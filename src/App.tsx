@@ -1518,7 +1518,7 @@ export default function App() {
             <Play className="w-3.5 h-3.5 fill-white text-white ml-0.5" />
           </div>
           <span className="hidden lg:block text-lg font-extrabold tracking-tight text-white">
-            Resona<span className="text-neutral-400 font-semibold"> Music</span>
+            Super<span className="text-neutral-400 font-semibold"> Music</span>
           </span>
         </div>
 
@@ -1596,7 +1596,7 @@ export default function App() {
               <Play className="w-3 h-3 fill-white text-white ml-0.5" />
             </div>
             <span className="text-base font-extrabold tracking-tight">
-              Resona<span className="text-neutral-400 font-semibold"> Music</span>
+              Super<span className="text-neutral-400 font-semibold"> Music</span>
             </span>
           </div>
 
@@ -1900,7 +1900,7 @@ export default function App() {
                     <Smartphone className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-white">Resona Music for Android</div>
+                    <div className="text-sm font-bold text-white">Super Music for Android</div>
                     <div className="text-xs text-neutral-400 mt-0.5">
                       画面ロック中のバックグラウンド再生・ウィジェット対応のアプリ版
                     </div>
@@ -2858,7 +2858,7 @@ export default function App() {
             </div>
 
             <p className="text-xs text-neutral-300 leading-relaxed">
-              新しいバージョンの Resona Music が公開されています。今すぐ更新しますか？
+              新しいバージョンの Super Music が公開されています。今すぐ更新しますか？
             </p>
 
             {autoUpdateResult.releaseNotes && (

@@ -42,9 +42,9 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
     if (isNativeAndroid) {
       try {
         const ok = (window as any).ResonaNative.pinHomeWidget();
-        setPinStatus(ok ? 'ホーム画面へのウィジェット追加ダイアログを表示しました' : 'ホーム画面を長押し →「ウィジェット」→「Resona Music」から追加できます');
+        setPinStatus(ok ? 'ホーム画面へのウィジェット追加ダイアログを表示しました' : 'ホーム画面を長押し →「ウィジェット」→「Super Music」から追加できます');
       } catch {
-        setPinStatus('ホーム画面を長押し →「ウィジェット」→「Resona Music」から追加できます');
+        setPinStatus('ホーム画面を長押し →「ウィジェット」→「Super Music」から追加できます');
       }
     } else {
       setPinStatus('Androidアプリ版(APK)をインストール後、ホーム画面長押しまたはこのボタンから追加できます');
@@ -125,7 +125,7 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
                   </div>
                   <p className="text-[11px] text-neutral-400 mt-0.5">
                     {hideWidgetThumbnail
-                      ? '非表示中: ホーム・通知・ロック画面のウィジェットではYouTubeサムネを隠し、Resonaアイコンを表示します'
+                      ? '非表示中: ホーム・通知・ロック画面のウィジェットではYouTubeサムネを隠し、Super Musicアイコンを表示します'
                       : '表示中: 現在再生中のYouTubeのサムネイルをウィジェットに表示します'}
                   </p>
                 </div>
@@ -188,7 +188,7 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
                   {currentTrack ? currentTrack.title : '曲を選択してください'}
                 </h4>
                 <p className="text-xs text-neutral-400 truncate mt-0.5">
-                  {currentTrack ? currentTrack.artist : 'Resona Music'}
+                  {currentTrack ? currentTrack.artist : 'Super Music'}
                 </p>
 
                 <div className="flex items-center justify-center sm:justify-start gap-2.5 mt-3">
@@ -266,7 +266,7 @@ export const AndroidWidgetsModal: React.FC<AndroidWidgetsModalProps> = ({
                 )}
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-white truncate max-w-[160px] sm:max-w-[220px]">
-                    {currentTrack ? currentTrack.title : 'Resona Music'}
+                    {currentTrack ? currentTrack.title : 'Super Music'}
                   </div>
                   <div className="text-[11px] text-neutral-400 truncate">
                     {currentTrack ? currentTrack.artist : '未再生'}

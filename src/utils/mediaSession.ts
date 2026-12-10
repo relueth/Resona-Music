@@ -35,7 +35,7 @@ export function setupMediaSession(
   navigator.mediaSession.metadata = new MediaMetadata({
     title: track.title,
     artist: track.artist,
-    album: track.album || 'Resona Music',
+    album: track.album || 'Super Music',
     artwork: hideArtwork
       ? []
       : [
