@@ -34,6 +34,7 @@ interface AppUpdateModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialResult?: UpdateCheckResult | null;
+  autoStartInstall?: boolean;
   onUpdateFoundChange?: (hasUpdate: boolean) => void;
 }
 
@@ -41,6 +42,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   isOpen,
   onClose,
   initialResult = null,
+  autoStartInstall = false,
   onUpdateFoundChange,
 }) => {
   const versionInfo = getInstalledAppVersion();
@@ -56,12 +58,41 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     status: 'idle',
     message: '',
   });
+  const autoStartedRef = React.useRef(false);
 
   useEffect(() => {
     if (initialResult) {
       setResult(initialResult);
     }
   }, [initialResult]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      autoStartedRef.current = false;
+      return;
+    }
+    if (autoStartInstall && !autoStartedRef.current && initialResult?.hasUpdate && initialResult.apkUrl) {
+      autoStartedRef.current = true;
+      (async () => {
+        const outcome = await startAppUpdateInstall(
+          initialResult.apkUrl,
+          initialResult.latestVersionName,
+          getSavedGithubToken()
+        );
+        if (outcome.needsPermission) {
+          setNeedsPermission(true);
+        } else if (outcome.error) {
+          setProgress({ percent: -1, status: 'error', message: outcome.error });
+        } else if (!versionInfo.isNativeAndroid) {
+          setProgress({
+            percent: 100,
+            status: 'installing',
+            message: 'APKのダウンロードを開始しました。ダウンロード後に端末でインストールしてください。',
+          });
+        }
+      })();
+    }
+  }, [isOpen, autoStartInstall, initialResult, versionInfo.isNativeAndroid]);
 
   useEffect(() => {
     if (!isOpen) return;

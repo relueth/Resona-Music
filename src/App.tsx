@@ -72,6 +72,7 @@ import { AudiobookPanel } from './components/AudiobookPanel';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { downloadVerifiedApk } from './utils/apkDownloader';
 import {
+  getInstalledAppVersion,
   getSavedUpdateSource,
   getAutoCheckUpdate,
   checkForAppUpdate,
@@ -272,11 +273,13 @@ export default function App() {
   const [isImporterOpen, setIsImporterOpen] = useState(false);
   const [isKotlinModalOpen, setIsKotlinModalOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isUpdatePromptOpen, setIsUpdatePromptOpen] = useState(false);
+  const [autoStartUpdateInstall, setAutoStartUpdateInstall] = useState(false);
   const [autoUpdateResult, setAutoUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [hasAvailableUpdate, setHasAvailableUpdate] = useState(false);
   const [apkDownloading, setApkDownloading] = useState(false);
 
-  // Silent background update check on startup (after 3s idle so launch stays instant)
+  // Automatic update check on startup -> prompt "更新しますか？" if a newer release is available
   useEffect(() => {
     const source = getSavedUpdateSource().trim();
     if (!source || !getAutoCheckUpdate()) return;
@@ -287,9 +290,10 @@ export default function App() {
         if (!cancelled && res.hasUpdate && !res.error) {
           setAutoUpdateResult(res);
           setHasAvailableUpdate(true);
+          setIsUpdatePromptOpen(true);
         }
       } catch {}
-    }, 3000);
+    }, 1500);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -1075,6 +1079,10 @@ export default function App() {
   useEffect(() => {
     // 1. Android Hardware Back Button Handler
     (window as any).onResonaBackPressed = () => {
+      if (isUpdatePromptOpen) {
+        setIsUpdatePromptOpen(false);
+        return true;
+      }
       if (isUpdateModalOpen) {
         setIsUpdateModalOpen(false);
         return true;
@@ -1166,6 +1174,7 @@ export default function App() {
       delete (window as any).onResonaSeekTo;
     };
   }, [
+    isUpdatePromptOpen,
     isUpdateModalOpen,
     isMixerOpen,
     isAudiobookPlayerOpen,
@@ -2825,11 +2834,71 @@ export default function App() {
         />
       )}
 
+      {isUpdatePromptOpen && autoUpdateResult && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsUpdatePromptOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#181818] border border-white/[0.12] shadow-2xl p-5 text-white space-y-4 animate-scale-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#ff0033] to-rose-600 flex items-center justify-center shrink-0">
+                <RefreshCw className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold text-white leading-snug">
+                  アプリの更新があります
+                </h3>
+                <p className="text-xs text-emerald-300 font-semibold mt-0.5">
+                  v{getInstalledAppVersion().versionName} → v{autoUpdateResult.latestVersionName}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              新しいバージョンの Resona Music が公開されています。今すぐ更新しますか？
+            </p>
+
+            {autoUpdateResult.releaseNotes && (
+              <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] text-xs text-neutral-200 whitespace-pre-wrap max-h-28 overflow-y-auto leading-relaxed">
+                {autoUpdateResult.releaseNotes}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                onClick={() => setIsUpdatePromptOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-neutral-200 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                あとで
+              </button>
+              <button
+                onClick={() => {
+                  setIsUpdatePromptOpen(false);
+                  setAutoStartUpdateInstall(true);
+                  setIsUpdateModalOpen(true);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                更新する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isUpdateModalOpen && (
         <AppUpdateModal
           isOpen={isUpdateModalOpen}
-          onClose={() => setIsUpdateModalOpen(false)}
+          onClose={() => {
+            setIsUpdateModalOpen(false);
+            setAutoStartUpdateInstall(false);
+          }}
           initialResult={autoUpdateResult}
+          autoStartInstall={autoStartUpdateInstall}
           onUpdateFoundChange={setHasAvailableUpdate}
         />
       )}
