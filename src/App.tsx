@@ -174,7 +174,25 @@ export default function App() {
       const saved = localStorage.getItem('resona_audiobook_shelf');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          // Migrate legacy lastReadChapterIndex/lastReadParagraphIndex keys if present
+          return parsed.map((b: any) => ({
+            ...b,
+            lastReadChapterIdx:
+              b.lastReadChapterIdx !== undefined
+                ? b.lastReadChapterIdx
+                : b.lastReadChapterIndex !== undefined
+                ? b.lastReadChapterIndex
+                : undefined,
+            lastReadParagraphIdx:
+              b.lastReadParagraphIdx !== undefined
+                ? b.lastReadParagraphIdx
+                : b.lastReadParagraphIndex !== undefined
+                ? b.lastReadParagraphIndex
+                : undefined,
+            updatedAt: b.updatedAt ?? b.lastReadAt,
+          }));
+        }
       }
     } catch {}
     return [];
@@ -845,11 +863,18 @@ export default function App() {
     setBookshelf((prev) => {
       const idx = prev.findIndex((b) => b.id === work.id);
       if (idx >= 0) {
+        const existing = prev[idx];
         const next = [...prev];
-        next[idx] = { ...next[idx], ...work };
+        next[idx] = {
+          ...existing,
+          ...work,
+          lastReadChapterIdx: work.lastReadChapterIdx ?? existing.lastReadChapterIdx,
+          lastReadParagraphIdx: work.lastReadParagraphIdx ?? existing.lastReadParagraphIdx,
+          updatedAt: Date.now(),
+        };
         return next;
       }
-      return [{ ...work, lastReadAt: Date.now() }, ...prev].slice(0, 60);
+      return [{ ...work, updatedAt: Date.now() }, ...prev].slice(0, 60);
     });
     showPlaylistToast(`本棚に保存しました: ${work.title}`);
   }, []);
@@ -862,9 +887,27 @@ export default function App() {
   const handleLoadWorkPage = useCallback(async (work: NovelWork, page: number) => {
     try {
       const loaded = await fetchNovelWork(work.url, page);
-      setActiveNovel((prev) => (prev && prev.id === work.id ? { ...prev, ...loaded } : prev));
+      setActiveNovel((prev) =>
+        prev && prev.id === work.id
+          ? {
+              ...prev,
+              ...loaded,
+              lastReadChapterIdx: prev.lastReadChapterIdx ?? work.lastReadChapterIdx,
+              lastReadParagraphIdx: prev.lastReadParagraphIdx ?? work.lastReadParagraphIdx,
+            }
+          : prev
+      );
       setBookshelf((prev) =>
-        prev.map((b) => (b.id === work.id ? { ...b, ...loaded } : b))
+        prev.map((b) =>
+          b.id === work.id
+            ? {
+                ...b,
+                ...loaded,
+                lastReadChapterIdx: b.lastReadChapterIdx ?? work.lastReadChapterIdx,
+                lastReadParagraphIdx: b.lastReadParagraphIdx ?? work.lastReadParagraphIdx,
+              }
+            : b
+        )
       );
     } catch (err) {
       console.warn('Failed to load novel work page:', err);
@@ -877,7 +920,8 @@ export default function App() {
   const handleStartNovelChapter = useCallback(
     async (work: NovelWork, chapterIdx: number, startParagraphIdx = 0, autoPlay = true) => {
       if (novelChapterLoadingRef.current) return;
-      const chapterMeta = work.chapters[chapterIdx];
+      const chapterMeta =
+        work.chapters.find((c) => c.index === chapterIdx) || work.chapters[chapterIdx];
       if (!chapterMeta) {
         showPlaylistToast('指定されたエピソードが見つかりません');
         return;
@@ -902,11 +946,11 @@ export default function App() {
         setActiveChapter(enriched);
         setActiveParagraphIdx(safeIdx);
 
-        // Auto-save reading progress to bookshelf if already saved, or update activeNovel
+        // Auto-save reading progress to bookshelf and activeNovel using NovelWork's canonical keys
         const updatedMeta = {
-          lastReadChapterIndex: chapterIdx,
-          lastReadParagraphIndex: safeIdx,
-          lastReadAt: Date.now(),
+          lastReadChapterIdx: chapterIdx,
+          lastReadParagraphIdx: safeIdx,
+          updatedAt: Date.now(),
         };
         setActiveNovel((prev) => (prev ? { ...prev, ...updatedMeta } : { ...work, ...updatedMeta }));
         setBookshelf((prev) => {
@@ -930,7 +974,7 @@ export default function App() {
     []
   );
 
-  // Persist reading paragraph progress in bookshelf without thrashing
+  // Persist reading paragraph progress in bookshelf and activeNovel
   useEffect(() => {
     if (!activeNovel || !activeChapter) return;
     setBookshelf((prev) =>
@@ -938,9 +982,9 @@ export default function App() {
         b.id === activeNovel.id
           ? {
               ...b,
-              lastReadChapterIndex: activeChapter.chapterIdx,
-              lastReadParagraphIndex: activeParagraphIdx,
-              lastReadAt: Date.now(),
+              lastReadChapterIdx: activeChapter.chapterIdx,
+              lastReadParagraphIdx: activeParagraphIdx,
+              updatedAt: Date.now(),
             }
           : b
       )

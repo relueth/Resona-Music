@@ -174,17 +174,22 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
 
   const handleOpenWork = async (work: NovelWork) => {
     setErrorMsg(null);
+    const saved = bookshelf.find((b) => b.id === work.id);
+    const mergedProgress = {
+      lastReadChapterIdx: work.lastReadChapterIdx ?? saved?.lastReadChapterIdx,
+      lastReadParagraphIdx: work.lastReadParagraphIdx ?? saved?.lastReadParagraphIdx,
+    };
     if (work.chapters && work.chapters.length > 0) {
-      setInspectWork(work);
+      setInspectWork({ ...work, ...mergedProgress });
       return;
     }
     setIsLoadingUrl(true);
     try {
-      const loaded = await fetchNovelWork(work.url, 1);
+      const targetPage = Math.floor((mergedProgress.lastReadChapterIdx ?? 0) / 100) + 1;
+      const loaded = await fetchNovelWork(work.url, targetPage);
       setInspectWork({
         ...loaded,
-        lastReadChapterIdx: work.lastReadChapterIdx,
-        lastReadParagraphIdx: work.lastReadParagraphIdx,
+        ...mergedProgress,
       });
     } catch (err: any) {
       setErrorMsg(err?.message || '目次データの取得に失敗しました');
@@ -357,6 +362,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {bookshelf.map((book) => {
               const savedEpIdx = book.lastReadChapterIdx ?? 0;
+              const savedParaIdx = book.lastReadParagraphIdx ?? 0;
               return (
                 <div
                   key={book.id}
@@ -378,17 +384,24 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                       </h3>
                       <p className="text-xs text-neutral-400 truncate mt-0.5">{book.author}</p>
                       <p className="text-[11px] text-amber-300 mt-1">
-                        全{book.totalChapters}話 • 第{savedEpIdx + 1}話から再開可能
+                        全{book.totalChapters}話 • 第{savedEpIdx + 1}話
+                        {savedParaIdx > 0 ? ` (${savedParaIdx + 1}段落目)` : ''}から再開可能
                       </p>
                     </div>
                     <div className="flex items-center gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={async () => {
                           let full = book;
-                          if (!full.chapters || full.chapters.length === 0) {
-                            full = await fetchNovelWork(book.url, Math.floor(savedEpIdx / 100) + 1);
+                          const hasChapter = full.chapters?.some((c) => c.index === savedEpIdx);
+                          if (!full.chapters || full.chapters.length === 0 || !hasChapter) {
+                            const fetched = await fetchNovelWork(book.url, Math.floor(savedEpIdx / 100) + 1);
+                            full = {
+                              ...fetched,
+                              lastReadChapterIdx: savedEpIdx,
+                              lastReadParagraphIdx: savedParaIdx,
+                            };
                           }
-                          onStartChapter(full, savedEpIdx, book.lastReadParagraphIdx || 0, true);
+                          onStartChapter(full, savedEpIdx, savedParaIdx, true);
                           onOpenPlayer();
                         }}
                         className="px-3.5 py-1 rounded-full bg-white hover:bg-neutral-200 text-black text-xs font-bold flex items-center gap-1 cursor-pointer"
@@ -528,7 +541,11 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                     key={p}
                     onClick={async () => {
                       const nextW = await fetchNovelWork(inspectWork.url, p);
-                      setInspectWork(nextW);
+                      setInspectWork({
+                        ...nextW,
+                        lastReadChapterIdx: inspectWork.lastReadChapterIdx,
+                        lastReadParagraphIdx: inspectWork.lastReadParagraphIdx,
+                      });
                       onLoadWorkPage(nextW, p);
                     }}
                     className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
