@@ -378,6 +378,7 @@ export default function App() {
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [youtubeSearchResults, setYoutubeSearchResults] = useState<Track[]>([]);
   const [liveSearchResults, setLiveSearchResults] = useState<Track[]>([]);
+  const [liveArchiveResults, setLiveArchiveResults] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isSearchingLive, setIsSearchingLive] = useState<boolean>(false);
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
@@ -580,13 +581,36 @@ export default function App() {
     });
   };
 
-  // Execute YouTube Live-only Search (sp=EgJAAQ==)
+  // Fetch both active YouTube Live streams and archived live VODs
+  const fetchLiveAndArchiveTracks = async (q: string) => {
+    const [liveRes, archiveRaw] = await Promise.all([
+      searchYouTube(q, { liveOnly: true }),
+      searchYouTube(`${q} ライブ アーカイブ 配信`),
+    ]);
+    const liveIds = new Set(liveRes.map((t) => t.youtubeId));
+    const archives = archiveRaw
+      .filter((t) => {
+        if (!t?.youtubeId || liveIds.has(t.youtubeId) || t.isLive) return false;
+        return (
+          Boolean(t.isLiveArchive) ||
+          /配信済み|Streamed/i.test(t.publishedTimeText || '') ||
+          ((t.duration || 0) >= 600 &&
+            /(ライブ|live|歌枠|生放送|配信|アーカイブ|ツアー|concert|tour)/i.test(t.title || '')) ||
+          /(歌枠|アーカイブ|生放送|ライブ配信|live\s*archive)/i.test(t.title || '')
+        );
+      })
+      .map((t) => ({ ...t, isLive: false, isLiveArchive: true }));
+    return { liveRes, archives };
+  };
+
+  // Execute YouTube Live & Archive Search
   const handleFetchLiveResults = async (queryText?: string) => {
     const q = (queryText !== undefined ? queryText : searchQuery).trim() || '作業用BGM 音楽';
     setIsSearchingLive(true);
     try {
-      const results = await searchYouTube(q, { liveOnly: true });
-      setLiveSearchResults(results);
+      const { liveRes, archives } = await fetchLiveAndArchiveTracks(q);
+      setLiveSearchResults(liveRes);
+      setLiveArchiveResults(archives);
     } catch (err) {
       console.error('YouTube live search error:', err);
     } finally {
@@ -594,7 +618,7 @@ export default function App() {
     }
   };
 
-  // Execute YouTube Live Search
+  // Execute YouTube Search
   const handleExecuteSearch = async (queryText?: string) => {
     const q = (queryText !== undefined ? queryText : searchQuery).trim();
     if (!q) return;
@@ -604,16 +628,20 @@ export default function App() {
     setIsSearching(true);
     setHasSearched(true);
     setLiveSearchResults([]);
+    setLiveArchiveResults([]);
     saveQueryToSearchHistory(q);
 
     try {
-      const [results, liveRes] = await Promise.all([
+      const [results, liveBundle] = await Promise.all([
         searchYouTube(q),
-        searchCategory === 'live' ? searchYouTube(q, { liveOnly: true }) : Promise.resolve<Track[]>([]),
+        searchCategory === 'live'
+          ? fetchLiveAndArchiveTracks(q)
+          : Promise.resolve<{ liveRes: Track[]; archives: Track[] } | null>(null),
       ]);
       setYoutubeSearchResults(results);
-      if (searchCategory === 'live') {
-        setLiveSearchResults(liveRes);
+      if (liveBundle) {
+        setLiveSearchResults(liveBundle.liveRes);
+        setLiveArchiveResults(liveBundle.archives);
       }
 
       // Register new tracks in the app so they can be queued and liked
@@ -1753,6 +1781,11 @@ export default function App() {
                   LIVE
                 </span>
               )}
+              {!track.isLive && track.isLiveArchive && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.12] border border-white/15 text-[9px] font-bold text-neutral-200 shrink-0">
+                  アーカイブ
+                </span>
+              )}
               <span className="truncate">{track.title}</span>
             </div>
             <div className="text-xs text-neutral-400 truncate mt-0.5 flex items-center gap-1">
@@ -2393,7 +2426,7 @@ export default function App() {
                       key={c.id}
                       onClick={() => {
                         setSearchCategory(c.id);
-                        if (c.id === 'live' && liveSearchResults.length === 0) {
+                        if (c.id === 'live' && liveSearchResults.length === 0 && liveArchiveResults.length === 0) {
                           handleFetchLiveResults(searchQuery);
                         }
                       }}
@@ -2482,13 +2515,13 @@ export default function App() {
                     </section>
                   )}
 
-                  {/* Live Streams */}
+                  {/* Live Streams & Archives */}
                   {searchCategory === 'live' && (
-                    <section>
-                      <div className="flex items-end justify-between gap-3 mb-3">
+                    <section className="space-y-6">
+                      <div className="flex items-end justify-between gap-3">
                         <h2 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-full bg-[#ff0033] animate-pulse" />
-                          ライブ配信
+                          ライブ配信・アーカイブ
                         </h2>
                         <button
                           onClick={() => handleFetchLiveResults(searchQuery)}
@@ -2500,18 +2533,42 @@ export default function App() {
                       {isSearchingLive ? (
                         <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-sm text-neutral-400">
                           <span className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                          <span>配信中のライブを検索中...</span>
+                          <span>ライブ配信・アーカイブを検索中...</span>
                         </div>
-                      ) : liveSearchResults.length > 0 ? (
-                        <div className="space-y-0.5">
-                          {liveSearchResults.map((t, i) =>
-                            renderTrackRow(t, i, liveSearchResults, { showQueueAdd: true })
-                          )}
+                      ) : liveSearchResults.length === 0 && liveArchiveResults.length === 0 ? (
+                        <div className="py-10 text-center text-sm text-neutral-400">
+                          「{searchQuery}」のライブ配信やアーカイブが見つかりませんでした。
                         </div>
                       ) : (
-                        <div className="py-10 text-center text-sm text-neutral-400">
-                          「{searchQuery}」で現在配信中のライブが見つかりませんでした。
-                        </div>
+                        <>
+                          {liveSearchResults.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-neutral-300">
+                                <span className="w-2 h-2 rounded-full bg-[#ff0033] animate-pulse" />
+                                <span>配信中のライブ ({liveSearchResults.length})</span>
+                              </div>
+                              <div className="space-y-0.5">
+                                {liveSearchResults.map((t, i) =>
+                                  renderTrackRow(t, i, liveSearchResults, { showQueueAdd: true })
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {liveArchiveResults.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-neutral-300">
+                                <span className="w-2 h-2 rounded-full bg-neutral-400" />
+                                <span>ライブアーカイブ（過去の配信・{liveArchiveResults.length}）</span>
+                              </div>
+                              <div className="space-y-0.5">
+                                {liveArchiveResults.map((t, i) =>
+                                  renderTrackRow(t, i, liveArchiveResults, { showQueueAdd: true })
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
                     </section>
                   )}
@@ -3101,6 +3158,7 @@ export default function App() {
             instanceId="main"
             youtubeId={currentTrack.youtubeId}
             isLive={Boolean(currentTrack.isLive)}
+            isLiveArchive={Boolean(currentTrack.isLiveArchive || (currentTrack.duration || 0) >= 1800)}
             isPlaying={isPlaying}
             volume={volume}
             isMuted={isMuted}
@@ -3135,6 +3193,7 @@ export default function App() {
             instanceId="sub"
             youtubeId={subTrack.youtubeId}
             isLive={Boolean(subTrack.isLive)}
+            isLiveArchive={Boolean(subTrack.isLiveArchive || (subTrack.duration || 0) >= 1800)}
             isPlaying={isSubPlaying}
             volume={subVolume}
             isMuted={isSubMuted}

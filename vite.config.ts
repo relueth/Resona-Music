@@ -103,23 +103,33 @@ function youtubeApiPlugin(): Plugin {
                 `https://img.youtube.com/vi/${vr.videoId}/hqdefault.jpg`;
 
               const publishedTimeText = vr.publishedTimeText?.simpleText || '';
+              const isLiveArchive =
+                !isLive &&
+                (/配信済み|Streamed/i.test(publishedTimeText) ||
+                  (durationSeconds >= 1200 &&
+                    /(ライブ|live|歌枠|生放送|配信|アーカイブ|ツアー|concert|tour|stream)/i.test(title)));
 
               results.push({
                 id: `yt-${vr.videoId}`,
                 youtubeId: vr.videoId,
                 title,
                 artist,
-                album: isLive ? 'YouTube Live' : 'YouTube Stream',
+                album: isLive ? 'YouTube Live' : isLiveArchive ? 'YouTube Live Archive' : 'YouTube Stream',
                 duration: durationSeconds,
                 durationText,
                 thumbnail,
-                genre: isLive ? 'YouTube Live' : 'YouTube Music',
+                genre: isLive || isLiveArchive ? 'YouTube Live' : 'YouTube Music',
                 moodTags: ['chill', 'focus', 'motivate'],
                 energy: 'mid',
-                audioBitrate: isLive ? 'YouTube Live Stream' : '256kbps (Direct Master)',
+                audioBitrate: isLive
+                  ? 'YouTube Live Stream'
+                  : isLiveArchive
+                    ? 'YouTube Live Archive'
+                    : '256kbps (Direct Master)',
                 viewCountText,
                 publishedTimeText,
                 isLive,
+                isLiveArchive,
               });
             }
           }

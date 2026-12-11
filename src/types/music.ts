@@ -20,6 +20,7 @@ export interface Track {
   viewCountText?: string;
   publishedTimeText?: string;
   isLive?: boolean;
+  isLiveArchive?: boolean;
 }
 
 export interface Playlist {

@@ -158,22 +158,48 @@ public class YouTubeNativeSearcher {
                                             String durationText = isLive ? "LIVE" : (rawDuration.isEmpty() ? "3:30" : rawDuration);
                                             int durationSeconds = isLive ? 0 : parseDurationToSeconds(durationText);
 
+                                            String publishedTimeText = "";
+                                            JSONObject ptObj = vr.optJSONObject("publishedTimeText");
+                                            if (ptObj != null) {
+                                                publishedTimeText = ptObj.optString("simpleText", "");
+                                            }
+                                            String lowerTitle = title.toLowerCase();
+                                            boolean hasArchiveKeyword = lowerTitle.contains("ライブ")
+                                                || lowerTitle.contains("live")
+                                                || lowerTitle.contains("歌枠")
+                                                || lowerTitle.contains("生放送")
+                                                || lowerTitle.contains("配信")
+                                                || lowerTitle.contains("アーカイブ")
+                                                || lowerTitle.contains("ツアー")
+                                                || lowerTitle.contains("concert")
+                                                || lowerTitle.contains("tour")
+                                                || lowerTitle.contains("stream");
+                                            boolean isLiveArchive = !isLive && (
+                                                publishedTimeText.contains("配信済み")
+                                                || publishedTimeText.toLowerCase().contains("streamed")
+                                                || (durationSeconds >= 1200 && hasArchiveKeyword)
+                                            );
+
                                             JSONObject trackObj = new JSONObject();
                                             trackObj.put("id", "yt-" + videoId);
                                             trackObj.put("youtubeId", videoId);
                                             trackObj.put("title", title);
                                             trackObj.put("artist", artist);
-                                            trackObj.put("album", isLive ? "YouTube Live" : "YouTube Stream");
+                                            trackObj.put("album", isLive ? "YouTube Live" : (isLiveArchive ? "YouTube Live Archive" : "YouTube Stream"));
                                             trackObj.put("duration", durationSeconds);
                                             trackObj.put("durationText", durationText);
                                             trackObj.put("thumbnail", "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg");
-                                            trackObj.put("genre", isLive ? "YouTube Live" : "YouTube");
+                                            trackObj.put("genre", (isLive || isLiveArchive) ? "YouTube Live" : "YouTube");
                                             trackObj.put("energy", "mid");
-                                            trackObj.put("audioBitrate", isLive ? "YouTube Live Stream" : "256kbps (Direct Master)");
+                                            trackObj.put("audioBitrate", isLive ? "YouTube Live Stream" : (isLiveArchive ? "YouTube Live Archive" : "256kbps (Direct Master)"));
                                             if (!viewCountText.isEmpty()) {
                                                 trackObj.put("viewCountText", viewCountText);
                                             }
+                                            if (!publishedTimeText.isEmpty()) {
+                                                trackObj.put("publishedTimeText", publishedTimeText);
+                                            }
                                             trackObj.put("isLive", isLive);
+                                            trackObj.put("isLiveArchive", isLiveArchive);
 
                                             results.put(trackObj);
                                             if (results.length() >= 25) break;

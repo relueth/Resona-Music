@@ -35,26 +35,43 @@ function normalizeTrack(item: any, index = 0): Track {
     ? 'LIVE'
     : item?.durationText ||
       `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
+  const publishedTimeText = String(
+    item?.publishedTimeText || (item?.releaseDate ? String(item.releaseDate).slice(0, 4) + '年' : '')
+  );
+  const isLiveArchive =
+    !isLive &&
+    (Boolean(item?.isLiveArchive) ||
+      /配信済み|Streamed/i.test(publishedTimeText) ||
+      (duration >= 1200 &&
+        /(ライブ|live|歌枠|生放送|配信|アーカイブ|ツアー|concert|tour|stream)/i.test(title)));
 
   return {
     id: String(item?.id || `yt-${videoId}-${index}`),
     youtubeId: videoId,
     title,
     artist,
-    album: String(item?.album || item?.collectionName || (isLive ? 'YouTube Live' : 'YouTube Music Stream')),
+    album: String(
+      item?.album ||
+        item?.collectionName ||
+        (isLive ? 'YouTube Live' : isLiveArchive ? 'YouTube Live Archive' : 'YouTube Music Stream')
+    ),
     duration,
     durationText,
     thumbnail:
       item?.thumbnail ||
       (item?.artworkUrl100 ? String(item.artworkUrl100).replace('100x100bb', '600x600bb') : '') ||
       `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
-    genre: String(item?.genre || item?.primaryGenreName || (isLive ? 'YouTube Live' : 'YouTube Music')),
+    genre: String(item?.genre || item?.primaryGenreName || (isLive || isLiveArchive ? 'YouTube Live' : 'YouTube Music')),
     moodTags: Array.isArray(item?.moodTags) && item.moodTags.length > 0 ? item.moodTags : ['chill', 'focus', 'motivate'],
     energy: item?.energy === 'low' || item?.energy === 'high' ? item.energy : 'mid',
-    audioBitrate: String(item?.audioBitrate || (isLive ? 'YouTube Live Stream' : '256kbps (Direct Master)')),
-    viewCountText: item?.viewCountText || (isLive ? 'ライブ配信中' : '公式音源'),
-    publishedTimeText: item?.publishedTimeText || (item?.releaseDate ? String(item.releaseDate).slice(0, 4) + '年' : ''),
+    audioBitrate: String(
+      item?.audioBitrate ||
+        (isLive ? 'YouTube Live Stream' : isLiveArchive ? 'YouTube Live Archive' : '256kbps (Direct Master)')
+    ),
+    viewCountText: item?.viewCountText || (isLive ? 'ライブ配信中' : isLiveArchive ? 'ライブアーカイブ' : '公式音源'),
+    publishedTimeText,
     isLive,
+    isLiveArchive,
     syncedLyrics:
       Array.isArray(item?.syncedLyrics) && item.syncedLyrics.length > 0
         ? item.syncedLyrics
