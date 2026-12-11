@@ -44,8 +44,12 @@ interface DualMixerModalProps {
   activeChapter: NovelChapterContent | null;
   isNovelSpeaking: boolean;
   novelRate: number;
+  novelVolume: number;
+  isNovelMuted: boolean;
   onToggleNovelSpeak: () => void;
   onNovelRateChange: (rate: number) => void;
+  onNovelVolumeChange: (v: number) => void;
+  onToggleNovelMute: () => void;
   onOpenNovelTab: () => void;
   // Library tracks quick pick
   availableTracks: Track[];
@@ -74,8 +78,12 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
   activeChapter,
   isNovelSpeaking,
   novelRate,
+  novelVolume,
+  isNovelMuted,
   onToggleNovelSpeak,
   onNovelRateChange,
+  onNovelVolumeChange,
+  onToggleNovelMute,
   onOpenNovelTab,
   availableTracks,
 }) => {
@@ -388,31 +396,58 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
             </div>
 
             {activeNovel ? (
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-white truncate">{activeNovel.title}</div>
-                  <div className="text-xs text-neutral-400 truncate mt-0.5">
-                    {activeChapter?.title || '朗読準備完了'} • {activeNovel.author}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-white truncate">{activeNovel.title}</div>
+                    <div className="text-xs text-neutral-400 truncate mt-0.5">
+                      {activeChapter?.title || '朗読準備完了'} • {activeNovel.author}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      value={novelRate}
+                      onChange={(e) => onNovelRateChange(Number(e.target.value))}
+                      className="bg-black/40 border border-white/15 rounded-full px-2.5 py-1 text-xs text-white focus:outline-none"
+                    >
+                      {[0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0].map((r) => (
+                        <option key={r} value={r} className="bg-[#181818]">
+                          {r.toFixed(1)}x
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={onToggleNovelSpeak}
+                      className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <AnimatedPlayPauseIcon isPlaying={isNovelSpeaking} className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
-                    value={novelRate}
-                    onChange={(e) => onNovelRateChange(Number(e.target.value))}
-                    className="bg-black/40 border border-white/15 rounded-full px-2.5 py-1 text-xs text-white focus:outline-none"
-                  >
-                    {[0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0].map((r) => (
-                      <option key={r} value={r} className="bg-[#181818]">
-                        {r.toFixed(1)}x
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex items-center gap-2.5">
                   <button
-                    onClick={onToggleNovelSpeak}
-                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition-colors cursor-pointer"
+                    onClick={onToggleNovelMute}
+                    className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-neutral-300 cursor-pointer shrink-0"
+                    title={isNovelMuted ? 'ミュート解除' : 'ミュート'}
                   >
-                    <AnimatedPlayPauseIcon isPlaying={isNovelSpeaking} className="w-4 h-4" />
+                    {isNovelMuted || novelVolume === 0 ? (
+                      <VolumeX className="w-4 h-4 text-neutral-500" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-amber-400" />
+                    )}
                   </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={isNovelMuted ? 0 : novelVolume}
+                    onChange={(e) => onNovelVolumeChange(Number(e.target.value))}
+                    className="flex-1 ytm-range"
+                    aria-label="朗読の音量"
+                  />
+                  <span className="text-[11px] text-neutral-400 tabular-nums w-8 text-right">
+                    {isNovelMuted ? '0%' : `${novelVolume}%`}
+                  </span>
                 </div>
               </div>
             ) : (

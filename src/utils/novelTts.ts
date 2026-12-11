@@ -138,6 +138,7 @@ class NovelTtsController {
     options: {
       rate?: number;
       pitch?: number;
+      volume?: number;
       voiceURI?: string;
       onEnd?: () => void;
     } = {}
@@ -147,6 +148,7 @@ class NovelTtsController {
     const cleanText = formatTextForSpeech(text);
     const rate = options.rate ?? 1.0;
     const pitch = options.pitch ?? 1.0;
+    const volume = Math.max(0, Math.min(1, options.volume ?? 1.0));
     const voiceURI = options.voiceURI || '';
     this.onFinishCallback = options.onEnd || null;
 
@@ -170,7 +172,9 @@ class NovelTtsController {
       };
       try {
         const native = (window as any).ResonaNative;
-        if (typeof native.speakNovelTextWithVoice === 'function') {
+        if (typeof native.speakNovelTextWithVoiceAndVolume === 'function') {
+          native.speakNovelTextWithVoiceAndVolume(cleanText, rate, pitch, volume, voiceURI, utteranceId);
+        } else if (typeof native.speakNovelTextWithVoice === 'function') {
           native.speakNovelTextWithVoice(cleanText, rate, pitch, voiceURI, utteranceId);
         } else {
           native.speakNovelText(cleanText, rate, pitch, utteranceId);
@@ -186,6 +190,7 @@ class NovelTtsController {
         utter.lang = 'ja-JP';
         utter.rate = Math.max(0.5, Math.min(2.5, rate));
         utter.pitch = Math.max(0.5, Math.min(2.0, pitch));
+        utter.volume = volume;
 
         if (voiceURI) {
           const matched = window.speechSynthesis

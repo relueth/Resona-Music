@@ -227,6 +227,18 @@ export default function App() {
       return 1.0;
     }
   });
+  const [novelVolume, setNovelVolume] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('resona_novel_volume');
+      return saved !== null ? Math.min(100, Math.max(0, parseInt(saved, 10) || 0)) : 100;
+    } catch {
+      return 100;
+    }
+  });
+  const [isNovelMuted, setIsNovelMuted] = useState<boolean>(false);
+  const [appliedNovelVolume, setAppliedNovelVolume] = useState<number>(() =>
+    novelVolume / 100
+  );
   const [novelVoiceURI, setNovelVoiceURI] = useState<string>(() => {
     try {
       return localStorage.getItem('resona_novel_voice_uri') || '';
@@ -248,6 +260,25 @@ export default function App() {
       localStorage.setItem('resona_novel_pitch', String(novelPitch));
     } catch {}
   }, [novelPitch]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('resona_novel_volume', String(novelVolume));
+    } catch {}
+  }, [novelVolume]);
+
+  // Debounce volume changes slightly while dragging slider so narration doesn't stutter
+  useEffect(() => {
+    const targetVol = isNovelMuted ? 0 : Math.max(0, Math.min(1, novelVolume / 100));
+    if (isNovelMuted) {
+      setAppliedNovelVolume(0);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAppliedNovelVolume(targetVol);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [novelVolume, isNovelMuted]);
 
   useEffect(() => {
     try {
@@ -1385,6 +1416,7 @@ export default function App() {
     novelTts.speak(text, {
       rate: novelRate,
       pitch: novelPitch,
+      volume: appliedNovelVolume,
       voiceURI: novelVoiceURI || undefined,
       onEnd: () => {
         if (cancelled) return;
@@ -1417,6 +1449,7 @@ export default function App() {
     activeParagraphIdx,
     novelRate,
     novelPitch,
+    appliedNovelVolume,
     novelVoiceURI,
     handleStartNovelChapter,
   ]);
@@ -3047,6 +3080,8 @@ export default function App() {
               isSpeaking={isNovelSpeaking}
               rate={novelRate}
               pitch={novelPitch}
+              novelVolume={novelVolume}
+              isNovelMuted={isNovelMuted}
               voiceURI={novelVoiceURI}
               autoNextEpisode={autoNextEpisode}
               sleepTimerMode={sleepTimerMode}
@@ -3058,6 +3093,11 @@ export default function App() {
               onJumpParagraph={(idx) => setActiveParagraphIdx(idx)}
               onRateChange={setNovelRate}
               onPitchChange={setNovelPitch}
+              onNovelVolumeChange={(v) => {
+                setNovelVolume(v);
+                if (v > 0 && isNovelMuted) setIsNovelMuted(false);
+              }}
+              onToggleNovelMute={() => setIsNovelMuted((prev) => !prev)}
               onVoiceURIChange={setNovelVoiceURI}
               onAutoNextChange={setAutoNextEpisode}
               onSleepTimerChange={setSleepTimerMode}
@@ -3324,8 +3364,15 @@ export default function App() {
           activeChapter={activeChapter}
           isNovelSpeaking={isNovelSpeaking}
           novelRate={novelRate}
+          novelVolume={novelVolume}
+          isNovelMuted={isNovelMuted}
           onToggleNovelSpeak={() => setIsNovelSpeaking((prev) => !prev)}
           onNovelRateChange={setNovelRate}
+          onNovelVolumeChange={(v) => {
+            setNovelVolume(v);
+            if (v > 0 && isNovelMuted) setIsNovelMuted(false);
+          }}
+          onToggleNovelMute={() => setIsNovelMuted((prev) => !prev)}
           onOpenNovelTab={() => {
             setIsMixerOpen(false);
             setActiveTab('audiobook');

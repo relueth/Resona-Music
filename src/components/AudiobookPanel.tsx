@@ -17,6 +17,7 @@ import {
   List,
   FileText,
   Volume2,
+  VolumeX,
   Layers,
   Headphones,
   RefreshCw,
@@ -46,6 +47,8 @@ interface AudiobookPanelProps {
   isSpeaking: boolean;
   rate: number;
   pitch: number;
+  novelVolume: number;
+  isNovelMuted: boolean;
   voiceURI: string;
   autoNextEpisode: boolean;
   sleepTimerMode: 'off' | '5' | '15' | '30' | 'chapter';
@@ -57,6 +60,8 @@ interface AudiobookPanelProps {
   onJumpParagraph: (idx: number) => void;
   onRateChange: (rate: number) => void;
   onPitchChange: (pitch: number) => void;
+  onNovelVolumeChange: (v: number) => void;
+  onToggleNovelMute: () => void;
   onVoiceURIChange: (uri: string) => void;
   onAutoNextChange: (enabled: boolean) => void;
   onSleepTimerChange: (mode: 'off' | '5' | '15' | '30' | 'chapter') => void;
@@ -80,6 +85,8 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
   isSpeaking,
   rate,
   pitch,
+  novelVolume,
+  isNovelMuted,
   voiceURI,
   autoNextEpisode,
   sleepTimerMode,
@@ -91,6 +98,8 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
   onJumpParagraph,
   onRateChange,
   onPitchChange,
+  onNovelVolumeChange,
+  onToggleNovelMute,
   onVoiceURIChange,
   onAutoNextChange,
   onSleepTimerChange,
@@ -878,6 +887,39 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
                     ? `先読み ${prefetchState.done}/${prefetchState.total}`
                     : `オフライン先読み${cachedUrls.size > 0 ? ` (${cachedUrls.size}話済)` : ''}`}
                 </button>
+              </div>
+
+              {/* Audiobook Narration Volume Slider */}
+              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/[0.08] space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-neutral-300">
+                  <span>朗読の音量</span>
+                  <span className="tabular-nums text-neutral-400">
+                    {isNovelMuted ? 'ミュート' : `${novelVolume}%`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    onClick={onToggleNovelMute}
+                    className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-neutral-300 hover:text-white shrink-0 transition-colors cursor-pointer"
+                    title={isNovelMuted ? 'ミュート解除' : 'ミュート'}
+                    aria-label={isNovelMuted ? 'ミュート解除' : 'ミュート'}
+                  >
+                    {isNovelMuted || novelVolume === 0 ? (
+                      <VolumeX className="w-4 h-4 text-neutral-500" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-amber-400" />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={isNovelMuted ? 0 : novelVolume}
+                    onChange={(e) => onNovelVolumeChange(Number(e.target.value))}
+                    className="flex-1 ytm-range"
+                    aria-label="朗読の音量"
+                  />
+                </div>
               </div>
 
               {/* Simultaneous BGM Music Bar inside Audiobook Player */}

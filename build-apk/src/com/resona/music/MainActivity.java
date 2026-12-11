@@ -515,15 +515,21 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speakNovelText(String text, float rate, float pitch, String utteranceId) {
-            speakNovelTextWithVoice(text, rate, pitch, "", utteranceId);
+            speakNovelTextWithVoiceAndVolume(text, rate, pitch, 1.0f, "", utteranceId);
         }
 
         @JavascriptInterface
         public void speakNovelTextWithVoice(String text, float rate, float pitch, String voiceName, String utteranceId) {
+            speakNovelTextWithVoiceAndVolume(text, rate, pitch, 1.0f, voiceName, utteranceId);
+        }
+
+        @JavascriptInterface
+        public void speakNovelTextWithVoiceAndVolume(String text, float rate, float pitch, float volume, String voiceName, String utteranceId) {
             if (novelTts == null || !isNovelTtsReady || text == null) return;
             try {
                 novelTts.setSpeechRate(Math.max(0.5f, Math.min(2.5f, rate)));
                 novelTts.setPitch(Math.max(0.5f, Math.min(2.0f, pitch)));
+                float clampedVol = Math.max(0.0f, Math.min(1.0f, volume));
                 if (Build.VERSION.SDK_INT >= 21 && voiceName != null && !voiceName.isEmpty()) {
                     try {
                         java.util.Set<Voice> voices = novelTts.getVoices();
@@ -539,10 +545,12 @@ public class MainActivity extends Activity {
                 }
                 if (Build.VERSION.SDK_INT >= 21) {
                     Bundle params = new Bundle();
+                    params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, clampedVol);
                     novelTts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
                 } else {
                     HashMap<String, String> map = new HashMap<String, String>();
                     map.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
+                    map.put(TextToSpeech.Engine.KEY_PARAM_VOLUME, String.valueOf(clampedVol));
                     novelTts.speak(text, TextToSpeech.QUEUE_FLUSH, map);
                 }
             } catch (Throwable t) {}
