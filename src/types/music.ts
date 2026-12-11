@@ -19,6 +19,7 @@ export interface Track {
   durationText?: string;
   viewCountText?: string;
   publishedTimeText?: string;
+  isLive?: boolean;
 }
 
 export interface Playlist {

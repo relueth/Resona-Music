@@ -139,7 +139,12 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const isLive = Boolean(currentTrack.isLive);
+  const progressPercent = isLive
+    ? 100
+    : duration > 0
+    ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
+    : 0;
 
   const renderPanelContent = (tab: 'queue' | 'lyrics' | 'details', refForLyrics?: React.RefObject<HTMLDivElement | null>) => {
     if (tab === 'queue') {
@@ -535,7 +540,11 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
               </button>
               <span className="px-3 py-1.5 rounded-full bg-white/[0.06] text-[11px] font-medium text-neutral-300 flex items-center gap-1.5 shrink-0">
                 <Radio className="w-3 h-3 text-[#ff0033]" />
-                {audioEngineMode === 'native_stream' ? '高音質バックグラウンド' : '256kbps Master'}
+                {isLive
+                  ? 'LIVE 配信中'
+                  : audioEngineMode === 'native_stream'
+                  ? '高音質バックグラウンド'
+                  : '256kbps Master'}
               </span>
             </div>
 
@@ -543,25 +552,42 @@ export const MaterialPlayerModal: React.FC<MaterialPlayerModalProps> = ({
             <div className="pt-1">
               <div
                 onClick={(e) => {
+                  if (isLive || duration <= 0) return;
                   const rect = e.currentTarget.getBoundingClientRect();
                   const clickX = e.clientX - rect.left;
                   const ratio = Math.max(0, Math.min(1, clickX / rect.width));
                   onSeek(ratio * duration);
                 }}
-                className="w-full py-2 cursor-pointer group/seek"
+                className={`w-full py-2 group/seek ${isLive ? 'cursor-default' : 'cursor-pointer'}`}
               >
                 <div className="w-full h-1 group-hover/seek:h-1.5 bg-white/20 rounded-full relative transition-all">
                   <div
-                    className="h-full bg-white rounded-full relative"
+                    className={`h-full rounded-full relative ${isLive ? 'bg-[#ff0033]' : 'bg-white'}`}
                     style={{ width: `${progressPercent}%` }}
                   >
-                    <span className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md scale-90 group-hover/seek:scale-110 transition-transform" />
+                    <span
+                      className={`absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full shadow-md scale-90 group-hover/seek:scale-110 transition-transform ${
+                        isLive ? 'bg-[#ff0033]' : 'bg-white'
+                      }`}
+                    />
                   </div>
                 </div>
               </div>
               <div className="flex items-center justify-between text-[11px] font-medium text-neutral-400 tabular-nums -mt-0.5">
-                <span>{formatTime(currentTime)}</span>
-                <span>{formatTime(duration)}</span>
+                {isLive ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 text-[#ff4d6d] font-bold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ff0033] animate-pulse" />
+                      LIVE
+                    </span>
+                    <span className="text-neutral-500">リアルタイム配信</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{formatTime(currentTime)}</span>
+                    <span>{formatTime(duration)}</span>
+                  </>
+                )}
               </div>
             </div>
 

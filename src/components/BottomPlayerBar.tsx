@@ -70,7 +70,12 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
 
   if (!currentTrack) return null;
 
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const isLive = Boolean(currentTrack.isLive);
+  const progressPercent = isLive
+    ? 100
+    : duration > 0
+    ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
+    : 0;
 
   const formatTime = (secs: number) => {
     const safe = Number.isFinite(secs) && secs >= 0 ? secs : 0;
@@ -119,8 +124,14 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-semibold text-white truncate leading-tight">
-              {currentTrack.title}
+            <div className="text-[13px] font-semibold text-white truncate leading-tight flex items-center gap-1.5">
+              {isLive && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ff0033] text-[9px] font-extrabold text-white shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  LIVE
+                </span>
+              )}
+              <span className="truncate">{currentTrack.title}</span>
             </div>
             <div className="text-[12px] text-neutral-400 truncate mt-0.5">
               {currentTrack.artist}
@@ -188,9 +199,16 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
             <SkipForward className="w-4 h-4 fill-current" />
           </button>
 
-          <span className="ml-2 text-[12px] font-medium text-neutral-400 tabular-nums tracking-tight">
-            {formatTime(currentTime)} <span className="text-neutral-600">/</span> {formatTime(duration)}
-          </span>
+          {isLive ? (
+            <span className="ml-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#ff0033]/20 border border-[#ff0033]/40 text-[11px] font-bold text-[#ff4d6d]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#ff0033] animate-pulse" />
+              LIVE
+            </span>
+          ) : (
+            <span className="ml-2 text-[12px] font-medium text-neutral-400 tabular-nums tracking-tight">
+              {formatTime(currentTime)} <span className="text-neutral-600">/</span> {formatTime(duration)}
+            </span>
+          )}
         </div>
 
         {/* Center: Artwork + Track Metadata + Quick Actions */}

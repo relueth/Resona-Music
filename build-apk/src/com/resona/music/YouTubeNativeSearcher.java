@@ -14,9 +14,17 @@ public class YouTubeNativeSearcher {
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     public static String search(String query) {
+        return search(query, false);
+    }
+
+    public static String search(String query, boolean liveOnly) {
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
-            URL url = new URL("https://www.youtube.com/results?search_query=" + encoded);
+            String urlStr = "https://www.youtube.com/results?search_query=" + encoded;
+            if (liveOnly) {
+                urlStr += "&sp=EgJAAQ%253D%253D";
+            }
+            URL url = new URL(urlStr);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept-Language", "ja,en-US;q=0.9,en;q=0.8");
@@ -85,24 +93,87 @@ public class YouTubeNativeSearcher {
                                                 }
                                             }
 
-                                            String durationText = "3:30";
+                                            String rawDuration = "";
                                             JSONObject lenObj = vr.optJSONObject("lengthText");
                                             if (lenObj != null) {
-                                                durationText = lenObj.optString("simpleText", durationText);
+                                                rawDuration = lenObj.optString("simpleText", "");
                                             }
+
+                                            String viewCountText = "";
+                                            JSONObject vcObj = vr.optJSONObject("viewCountText");
+                                            if (vcObj != null) {
+                                                viewCountText = vcObj.optString("simpleText", "");
+                                                if (viewCountText.isEmpty()) {
+                                                    JSONArray vcRuns = vcObj.optJSONArray("runs");
+                                                    if (vcRuns != null) {
+                                                        StringBuilder vcb = new StringBuilder();
+                                                        for (int r = 0; r < vcRuns.length(); r++) {
+                                                            JSONObject ro = vcRuns.optJSONObject(r);
+                                                            if (ro != null) vcb.append(ro.optString("text", ""));
+                                                        }
+                                                        viewCountText = vcb.toString();
+                                                    }
+                                                }
+                                            }
+
+                                            boolean isLive = liveOnly;
+                                            if (!isLive) {
+                                                JSONArray badges = vr.optJSONArray("badges");
+                                                if (badges != null) {
+                                                    for (int b = 0; b < badges.length(); b++) {
+                                                        JSONObject bo = badges.optJSONObject(b);
+                                                        if (bo == null) continue;
+                                                        JSONObject mbr = bo.optJSONObject("metadataBadgeRenderer");
+                                                        if (mbr != null) {
+                                                            String style = mbr.optString("style", "");
+                                                            String label = mbr.optString("label", "");
+                                                            if ("BADGE_STYLE_TYPE_LIVE_NOW".equals(style)
+                                                                || "LIVE".equalsIgnoreCase(label)
+                                                                || "ライブ".equals(label)) {
+                                                                isLive = true;
+                                                                break;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (!isLive) {
+                                                JSONArray overlays = vr.optJSONArray("thumbnailOverlays");
+                                                if (overlays != null) {
+                                                    for (int o = 0; o < overlays.length(); o++) {
+                                                        JSONObject oo = overlays.optJSONObject(o);
+                                                        if (oo == null) continue;
+                                                        JSONObject tsr = oo.optJSONObject("thumbnailOverlayTimeStatusRenderer");
+                                                        if (tsr != null && "LIVE".equalsIgnoreCase(tsr.optString("style", ""))) {
+                                                            isLive = true;
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (!isLive && rawDuration.isEmpty() && (viewCountText.contains("視聴中") || viewCountText.toLowerCase().contains("watching"))) {
+                                                isLive = true;
+                                            }
+
+                                            String durationText = isLive ? "LIVE" : (rawDuration.isEmpty() ? "3:30" : rawDuration);
+                                            int durationSeconds = isLive ? 0 : parseDurationToSeconds(durationText);
 
                                             JSONObject trackObj = new JSONObject();
                                             trackObj.put("id", "yt-" + videoId);
                                             trackObj.put("youtubeId", videoId);
                                             trackObj.put("title", title);
                                             trackObj.put("artist", artist);
-                                            trackObj.put("album", "YouTube Stream");
-                                            trackObj.put("duration", parseDurationToSeconds(durationText));
+                                            trackObj.put("album", isLive ? "YouTube Live" : "YouTube Stream");
+                                            trackObj.put("duration", durationSeconds);
                                             trackObj.put("durationText", durationText);
                                             trackObj.put("thumbnail", "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg");
-                                            trackObj.put("genre", "YouTube");
+                                            trackObj.put("genre", isLive ? "YouTube Live" : "YouTube");
                                             trackObj.put("energy", "mid");
-                                            trackObj.put("audioBitrate", "256kbps (Direct Master)");
+                                            trackObj.put("audioBitrate", isLive ? "YouTube Live Stream" : "256kbps (Direct Master)");
+                                            if (!viewCountText.isEmpty()) {
+                                                trackObj.put("viewCountText", viewCountText);
+                                            }
+                                            trackObj.put("isLive", isLive);
 
                                             results.put(trackObj);
                                             if (results.length() >= 25) break;

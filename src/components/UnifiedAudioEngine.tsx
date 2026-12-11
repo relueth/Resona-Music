@@ -23,6 +23,7 @@ export interface UnifiedAudioEngineRef {
 interface UnifiedAudioEngineProps {
   instanceId?: string;
   youtubeId: string;
+  isLive?: boolean;
   isPlaying: boolean;
   volume: number;
   isMuted: boolean;
@@ -39,6 +40,7 @@ export const UnifiedAudioEngine = React.memo(
     {
       instanceId = 'main',
       youtubeId,
+      isLive = false,
       isPlaying,
       volume,
       isMuted,
@@ -72,8 +74,14 @@ export const UnifiedAudioEngine = React.memo(
     const onTrackEndedRef = useRef(onTrackEnded);
     onTrackEndedRef.current = onTrackEnded;
 
-    // Check if background audio stream is available on server
+    // Check if background audio stream is available on server (skip for YouTube Live streams: use direct YouTube IFrame)
     useEffect(() => {
+      if (isLive) {
+        setEngineMode('youtube_embed');
+        onEngineChange?.('youtube_embed');
+        return;
+      }
+
       let isCancelled = false;
 
       async function checkStreamAvailability() {
@@ -104,7 +112,7 @@ export const UnifiedAudioEngine = React.memo(
       return () => {
         isCancelled = true;
       };
-    }, [youtubeId, onEngineChange]);
+    }, [youtubeId, isLive, onEngineChange]);
 
     // Handle HTML5 Audio Element playback synchronization
     useEffect(() => {

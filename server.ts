@@ -69,7 +69,25 @@ async function startServer() {
       return res.json({ results: [] });
     }
 
+    const liveOnly = String(req.query.live || '') === '1' || String(req.query.live || '') === 'true';
+
     try {
+      const ytBody: any = {
+        context: {
+          client: {
+            clientName: 'WEB',
+            clientVersion: '2.20240101.00.00',
+            hl: 'ja',
+            gl: 'JP',
+          },
+        },
+        query,
+      };
+      if (liveOnly) {
+        // YouTube search filter parameter for currently live streams
+        ytBody.params = 'EgJAAQ==';
+      }
+
       const response = await fetch('https://www.youtube.com/youtubei/v1/search', {
         method: 'POST',
         headers: {
@@ -77,17 +95,7 @@ async function startServer() {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
-        body: JSON.stringify({
-          context: {
-            client: {
-              clientName: 'WEB',
-              clientVersion: '2.20240101.00.00',
-              hl: 'ja',
-              gl: 'JP',
-            },
-          },
-          query,
-        }),
+        body: JSON.stringify(ytBody),
       });
 
       if (!response.ok) {
@@ -113,10 +121,33 @@ async function startServer() {
               vr.longBylineText?.runs?.map((r: any) => r.text).join('') ||
               'YouTube Artist';
 
-            const durationText = vr.lengthText?.simpleText || '';
-            let durationSeconds = 210;
-            if (durationText) {
-              const parts = durationText.split(':').map(Number);
+            const rawDurationText = vr.lengthText?.simpleText || '';
+            const viewCountText =
+              vr.viewCountText?.simpleText ||
+              vr.viewCountText?.runs?.map((r: any) => r.text).join('') ||
+              '';
+            const hasLiveBadge =
+              Array.isArray(vr.badges) &&
+              vr.badges.some(
+                (b: any) =>
+                  b?.metadataBadgeRenderer?.style === 'BADGE_STYLE_TYPE_LIVE_NOW' ||
+                  /^(LIVE|ライブ)$/i.test(String(b?.metadataBadgeRenderer?.label || '').trim())
+              );
+            const hasLiveOverlay =
+              Array.isArray(vr.thumbnailOverlays) &&
+              vr.thumbnailOverlays.some(
+                (o: any) => o?.thumbnailOverlayTimeStatusRenderer?.style === 'LIVE'
+              );
+            const isLive =
+              liveOnly ||
+              hasLiveBadge ||
+              hasLiveOverlay ||
+              (!rawDurationText && /(視聴中|watching)/i.test(viewCountText));
+
+            const durationText = isLive ? 'LIVE' : rawDurationText;
+            let durationSeconds = isLive ? 0 : 210;
+            if (!isLive && rawDurationText) {
+              const parts = rawDurationText.split(':').map(Number);
               if (parts.length === 2) {
                 durationSeconds = parts[0] * 60 + parts[1];
               } else if (parts.length === 3) {
@@ -129,7 +160,6 @@ async function startServer() {
               thumbnails[thumbnails.length - 1]?.url ||
               `https://img.youtube.com/vi/${vr.videoId}/hqdefault.jpg`;
 
-            const viewCountText = vr.viewCountText?.simpleText || '';
             const publishedTimeText = vr.publishedTimeText?.simpleText || '';
 
             results.push({
@@ -137,16 +167,17 @@ async function startServer() {
               youtubeId: vr.videoId,
               title,
               artist,
-              album: 'YouTube Stream',
+              album: isLive ? 'YouTube Live' : 'YouTube Stream',
               duration: durationSeconds,
               durationText,
               thumbnail,
-              genre: 'YouTube Music',
+              genre: isLive ? 'YouTube Live' : 'YouTube Music',
               moodTags: ['chill', 'focus', 'motivate'],
               energy: 'mid',
-              audioBitrate: '256kbps (Direct Master)',
+              audioBitrate: isLive ? 'YouTube Live Stream' : '256kbps (Direct Master)',
               viewCountText,
               publishedTimeText,
+              isLive,
             });
           }
         }

@@ -63,7 +63,8 @@ export const YouTubePlaylistImporter: React.FC<YouTubePlaylistImporterProps> = (
     setTimeout(() => {
       const url = inputUrl.trim();
       const playlistMatch = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
-      const videoMatch = url.match(/(?:youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/);
+      const isLiveUrl = /youtube\.com\/live\//i.test(url);
+      const videoMatch = url.match(/(?:youtu\.be\/|youtube\.com\/live\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?\/]*).*/);
 
       if (playlistMatch) {
         const pId = playlistMatch[1];
@@ -121,18 +122,20 @@ export const YouTubePlaylistImporter: React.FC<YouTubePlaylistImporterProps> = (
         const newTrack: Track = {
           id: `custom-track-${Date.now()}`,
           youtubeId: vid,
-          title: `YouTubeトラック (${vid})`,
-          artist: 'YouTube Audio Stream',
-          album: 'Direct Stream',
-          duration: 210,
+          title: isLiveUrl ? `YouTube ライブ (${vid})` : `YouTubeトラック (${vid})`,
+          artist: isLiveUrl ? 'YouTube Live' : 'YouTube Audio Stream',
+          album: isLiveUrl ? 'YouTube Live' : 'Direct Stream',
+          duration: isLiveUrl ? 0 : 210,
+          durationText: isLiveUrl ? 'LIVE' : '3:30',
           thumbnail: `https://img.youtube.com/vi/${vid}/hqdefault.jpg`,
-          genre: 'Direct YouTube Stream',
+          genre: isLiveUrl ? 'YouTube Live' : 'Direct YouTube Stream',
           moodTags: ['chill', 'focus'],
           energy: 'mid',
+          isLive: isLiveUrl,
         };
         onImportSingleTrack(newTrack);
         setIsLoading(false);
-        setSuccessMsg('YouTube楽曲をキューに追加しました');
+        setSuccessMsg(isLiveUrl ? 'YouTubeライブ配信を再生します' : 'YouTube楽曲をキューに追加しました');
         setTimeout(() => onClose(), 1000);
       } else {
         const cleanVid = url.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 11) || 'mAKsZ26SabQ';

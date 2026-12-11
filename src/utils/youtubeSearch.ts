@@ -27,29 +27,34 @@ function normalizeTrack(item: any, index = 0): Track {
   const videoId = String(item?.youtubeId || item?.videoId || INITIAL_TRACKS[index % INITIAL_TRACKS.length].youtubeId);
   const title = String(item?.title || item?.trackName || 'Unknown Track');
   const artist = String(item?.artist || item?.artistName || item?.uploaderName || 'YouTube Artist');
-  const duration = Number(item?.duration) || (item?.trackTimeMillis ? Math.round(item.trackTimeMillis / 1000) : 210);
-  const durationText =
-    item?.durationText ||
-    `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
+  const isLive = Boolean(item?.isLive) || String(item?.durationText || '').toUpperCase() === 'LIVE';
+  const duration = isLive
+    ? 0
+    : Number(item?.duration) || (item?.trackTimeMillis ? Math.round(item.trackTimeMillis / 1000) : 210);
+  const durationText = isLive
+    ? 'LIVE'
+    : item?.durationText ||
+      `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
 
   return {
     id: String(item?.id || `yt-${videoId}-${index}`),
     youtubeId: videoId,
     title,
     artist,
-    album: String(item?.album || item?.collectionName || 'YouTube Music Stream'),
+    album: String(item?.album || item?.collectionName || (isLive ? 'YouTube Live' : 'YouTube Music Stream')),
     duration,
     durationText,
     thumbnail:
       item?.thumbnail ||
       (item?.artworkUrl100 ? String(item.artworkUrl100).replace('100x100bb', '600x600bb') : '') ||
       `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
-    genre: String(item?.genre || item?.primaryGenreName || 'YouTube Music'),
+    genre: String(item?.genre || item?.primaryGenreName || (isLive ? 'YouTube Live' : 'YouTube Music')),
     moodTags: Array.isArray(item?.moodTags) && item.moodTags.length > 0 ? item.moodTags : ['chill', 'focus', 'motivate'],
     energy: item?.energy === 'low' || item?.energy === 'high' ? item.energy : 'mid',
-    audioBitrate: String(item?.audioBitrate || '256kbps (Direct Master)'),
-    viewCountText: item?.viewCountText || '公式音源',
+    audioBitrate: String(item?.audioBitrate || (isLive ? 'YouTube Live Stream' : '256kbps (Direct Master)')),
+    viewCountText: item?.viewCountText || (isLive ? 'ライブ配信中' : '公式音源'),
     publishedTimeText: item?.publishedTimeText || (item?.releaseDate ? String(item.releaseDate).slice(0, 4) + '年' : ''),
+    isLive,
     syncedLyrics:
       Array.isArray(item?.syncedLyrics) && item.syncedLyrics.length > 0
         ? item.syncedLyrics
@@ -163,17 +168,20 @@ function searchLocalCatalog(query: string): Track[] {
  * Real YouTube Search querying YouTube's complete global library
  * Uses non-blocking async fetch first (intercepted asynchronously by Android WebView IO thread or Vite/Express server)
  */
-export async function searchYouTube(query: string): Promise<Track[]> {
+export async function searchYouTube(query: string, options?: { liveOnly?: boolean }): Promise<Track[]> {
   const trimmed = (query || '').trim();
   if (!trimmed) return [];
+  const liveOnly = Boolean(options?.liveOnly);
+  const cacheKey = liveOnly ? `live::${trimmed}` : trimmed;
 
-  if (searchCache.has(trimmed)) {
-    return searchCache.get(trimmed)!;
+  if (searchCache.has(cacheKey)) {
+    return searchCache.get(cacheKey)!;
   }
 
   // 1. Async Backend / Vite / Android WebResourceResponse (/api/youtube/search) — Zero JS thread blocking!
   try {
-    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(trimmed)}`, {
+    const url = `/api/youtube/search?q=${encodeURIComponent(trimmed)}${liveOnly ? '&live=1' : ''}`;
+    const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(7000),
     });
@@ -181,13 +189,19 @@ export async function searchYouTube(query: string): Promise<Track[]> {
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.results) && data.results.length > 0) {
-        const tracks: Track[] = data.results.map((item: any, idx: number) => normalizeTrack(item, idx));
-        setBoundedCache(searchCache, trimmed, tracks);
+        const tracks: Track[] = data.results.map((item: any, idx: number) =>
+          normalizeTrack(liveOnly ? { ...item, isLive: true } : item, idx)
+        );
+        setBoundedCache(searchCache, cacheKey, tracks);
         return tracks;
       }
     }
   } catch (err) {
     console.warn('API search failed, trying fallback:', err);
+  }
+
+  if (liveOnly) {
+    return [];
   }
 
   // 2. Native Android Bridge fallback only if /api/youtube/search did not respond

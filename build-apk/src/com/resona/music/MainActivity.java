@@ -253,7 +253,9 @@ public class MainActivity extends Activity {
                     if (path != null && path.startsWith("/api/youtube/search")) {
                         try {
                             String q = uri.getQueryParameter("q");
-                            String jsonArray = YouTubeNativeSearcher.search(q != null ? q : "");
+                            String liveParam = uri.getQueryParameter("live");
+                            boolean liveOnly = "1".equals(liveParam) || "true".equalsIgnoreCase(liveParam);
+                            String jsonArray = YouTubeNativeSearcher.search(q != null ? q : "", liveOnly);
                             String resp = "{\"results\":" + jsonArray + "}";
                             Map<String, String> headers = new HashMap<String, String>();
                             headers.put("Access-Control-Allow-Origin", "*");

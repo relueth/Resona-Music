@@ -377,7 +377,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [youtubeSearchResults, setYoutubeSearchResults] = useState<Track[]>([]);
+  const [liveSearchResults, setLiveSearchResults] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [isSearchingLive, setIsSearchingLive] = useState<boolean>(false);
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
@@ -385,7 +387,7 @@ export default function App() {
   // Artist Profile Modal State
   const [selectedArtist, setSelectedArtist] = useState<Artist | null>(null);
   const [isArtistModalOpen, setIsArtistModalOpen] = useState(false);
-  const [searchCategory, setSearchCategory] = useState<'all' | 'tracks' | 'artists'>('all');
+  const [searchCategory, setSearchCategory] = useState<'all' | 'tracks' | 'live' | 'artists'>('all');
 
   const handleOpenArtist = useCallback((artistName: string) => {
     setIsPlayerModalOpen(false); // Seamlessly dismiss player modal so artist profile is visible
@@ -510,6 +512,20 @@ export default function App() {
     });
   };
 
+  // Execute YouTube Live-only Search (sp=EgJAAQ==)
+  const handleFetchLiveResults = async (queryText?: string) => {
+    const q = (queryText !== undefined ? queryText : searchQuery).trim() || '作業用BGM 音楽';
+    setIsSearchingLive(true);
+    try {
+      const results = await searchYouTube(q, { liveOnly: true });
+      setLiveSearchResults(results);
+    } catch (err) {
+      console.error('YouTube live search error:', err);
+    } finally {
+      setIsSearchingLive(false);
+    }
+  };
+
   // Execute YouTube Live Search
   const handleExecuteSearch = async (queryText?: string) => {
     const q = (queryText !== undefined ? queryText : searchQuery).trim();
@@ -519,11 +535,18 @@ export default function App() {
     setShowSuggestions(false);
     setIsSearching(true);
     setHasSearched(true);
+    setLiveSearchResults([]);
     saveQueryToSearchHistory(q);
 
     try {
-      const results = await searchYouTube(q);
+      const [results, liveRes] = await Promise.all([
+        searchYouTube(q),
+        searchCategory === 'live' ? searchYouTube(q, { liveOnly: true }) : Promise.resolve<Track[]>([]),
+      ]);
       setYoutubeSearchResults(results);
+      if (searchCategory === 'live') {
+        setLiveSearchResults(liveRes);
+      }
 
       // Register new tracks in the app so they can be queued and liked
       if (results.length > 0) {
@@ -1667,7 +1690,15 @@ export default function App() {
             </div>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-white truncate">{track.title}</div>
+            <div className="text-sm font-medium text-white truncate flex items-center gap-1.5">
+              {track.isLive && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ff0033] text-[9px] font-extrabold text-white shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  LIVE
+                </span>
+              )}
+              <span className="truncate">{track.title}</span>
+            </div>
             <div className="text-xs text-neutral-400 truncate mt-0.5 flex items-center gap-1">
               <span className="truncate">{track.artist}</span>
               {track.viewCountText && (
@@ -2299,15 +2330,28 @@ export default function App() {
                   {[
                     { id: 'all' as const, label: 'すべて' },
                     { id: 'tracks' as const, label: '曲' },
+                    { id: 'live' as const, label: 'ライブ' },
                     { id: 'artists' as const, label: 'アーティスト' },
                   ].map((c) => (
                     <button
                       key={c.id}
-                      onClick={() => setSearchCategory(c.id)}
-                      className={`px-4 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      onClick={() => {
+                        setSearchCategory(c.id);
+                        if (c.id === 'live' && liveSearchResults.length === 0) {
+                          handleFetchLiveResults(searchQuery);
+                        }
+                      }}
+                      className={`px-4 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                         searchCategory === c.id ? 'bg-white text-black' : 'bg-white/[0.1] text-white hover:bg-white/[0.18]'
                       }`}
                     >
+                      {c.id === 'live' && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            searchCategory === 'live' ? 'bg-[#ff0033]' : 'bg-[#ff0033] animate-pulse'
+                          }`}
+                        />
+                      )}
                       {c.label}
                     </button>
                   ))}
@@ -2382,8 +2426,42 @@ export default function App() {
                     </section>
                   )}
 
+                  {/* Live Streams */}
+                  {searchCategory === 'live' && (
+                    <section>
+                      <div className="flex items-end justify-between gap-3 mb-3">
+                        <h2 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#ff0033] animate-pulse" />
+                          ライブ配信
+                        </h2>
+                        <button
+                          onClick={() => handleFetchLiveResults(searchQuery)}
+                          className="px-3.5 py-1.5 rounded-full border border-white/20 hover:bg-white/10 text-xs font-semibold cursor-pointer"
+                        >
+                          再取得
+                        </button>
+                      </div>
+                      {isSearchingLive ? (
+                        <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-sm text-neutral-400">
+                          <span className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                          <span>配信中のライブを検索中...</span>
+                        </div>
+                      ) : liveSearchResults.length > 0 ? (
+                        <div className="space-y-0.5">
+                          {liveSearchResults.map((t, i) =>
+                            renderTrackRow(t, i, liveSearchResults, { showQueueAdd: true })
+                          )}
+                        </div>
+                      ) : (
+                        <div className="py-10 text-center text-sm text-neutral-400">
+                          「{searchQuery}」で現在配信中のライブが見つかりませんでした。
+                        </div>
+                      )}
+                    </section>
+                  )}
+
                   {/* Songs */}
-                  {searchCategory !== 'artists' && (
+                  {searchCategory !== 'artists' && searchCategory !== 'live' && (
                     <section>
                       <div className="flex items-end justify-between gap-3 mb-3">
                         <h2 className="text-xl sm:text-2xl font-bold tracking-tight">曲</h2>
@@ -2420,7 +2498,7 @@ export default function App() {
                   )}
 
                   {/* Artists */}
-                  {searchCategory !== 'tracks' && matchedArtists.length > 0 && (
+                  {searchCategory !== 'tracks' && searchCategory !== 'live' && matchedArtists.length > 0 && (
                     <section>
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight mb-4">アーティスト</h2>
                       <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -2961,6 +3039,7 @@ export default function App() {
             ref={playerRef}
             instanceId="main"
             youtubeId={currentTrack.youtubeId}
+            isLive={Boolean(currentTrack.isLive)}
             isPlaying={isPlaying}
             volume={volume}
             isMuted={isMuted}
@@ -2980,6 +3059,11 @@ export default function App() {
             onTrackEnded={handleTrackEnded}
             onEngineChange={(mode) => setAudioEngineMode(mode)}
             onError={() => {
+              if (currentTrack.isLive) {
+                setIsPlaying(false);
+                showPlaylistToast('このライブ配信は埋め込み制限または配信終了のため再生できませんでした');
+                return;
+              }
               handleNext();
             }}
           />
@@ -2989,6 +3073,7 @@ export default function App() {
             ref={subPlayerRef}
             instanceId="sub"
             youtubeId={subTrack.youtubeId}
+            isLive={Boolean(subTrack.isLive)}
             isPlaying={isSubPlaying}
             volume={subVolume}
             isMuted={isSubMuted}
