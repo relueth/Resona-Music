@@ -254,8 +254,10 @@ public class MainActivity extends Activity {
                         try {
                             String q = uri.getQueryParameter("q");
                             String liveParam = uri.getQueryParameter("live");
+                            String sortParam = uri.getQueryParameter("sort");
                             boolean liveOnly = "1".equals(liveParam) || "true".equalsIgnoreCase(liveParam);
-                            String jsonArray = YouTubeNativeSearcher.search(q != null ? q : "", liveOnly);
+                            boolean sortByDate = "date".equalsIgnoreCase(sortParam);
+                            String jsonArray = YouTubeNativeSearcher.search(q != null ? q : "", liveOnly, sortByDate);
                             String resp = "{\"results\":" + jsonArray + "}";
                             Map<String, String> headers = new HashMap<String, String>();
                             headers.put("Access-Control-Allow-Origin", "*");

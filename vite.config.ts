@@ -12,6 +12,7 @@ function youtubeApiPlugin(): Plugin {
         const parsedUrl = new URL(urlStr, 'http://localhost');
         const query = (parsedUrl.searchParams.get('q') || '').trim();
         const liveOnly = parsedUrl.searchParams.get('live') === '1' || parsedUrl.searchParams.get('live') === 'true';
+        const sortBy = (parsedUrl.searchParams.get('sort') || '').toLowerCase();
         if (!query) {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -32,6 +33,8 @@ function youtubeApiPlugin(): Plugin {
         };
         if (liveOnly) {
           ytBody.params = 'EgJAAQ==';
+        } else if (sortBy === 'date') {
+          ytBody.params = 'CAI=';
         }
 
         const response = await fetch('https://www.youtube.com/youtubei/v1/search', {

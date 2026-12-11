@@ -51,12 +51,27 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
   const [sortMode, setSortMode] = useState<'popular' | 'latest' | 'live'>('popular');
   const [filterQuery, setFilterQuery] = useState('');
   const [extraLoadedTracks, setExtraLoadedTracks] = useState<Track[]>([]);
+  const [latestFetchedTracks, setLatestFetchedTracks] = useState<Track[]>([]);
   const [liveTracks, setLiveTracks] = useState<Track[]>([]);
   const [archiveTracks, setArchiveTracks] = useState<Track[]>([]);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isLoadingLatest, setIsLoadingLatest] = useState(false);
   const [isLoadingLive, setIsLoadingLive] = useState(false);
   const [selectedAlbumTitle, setSelectedAlbumTitle] = useState<string | null>(null);
   const [bioExpanded, setBioExpanded] = useState(false);
+
+  const loadArtistLatestTracks = async (targetArtist: Artist) => {
+    setIsLoadingLatest(true);
+    try {
+      const results = await searchYouTube(targetArtist.name, { sortBy: 'date' });
+      const genuine = results.filter((t) => Boolean(t?.youtubeId) && isTrackGenuinelyByArtist(t, targetArtist));
+      setLatestFetchedTracks(genuine);
+    } catch {
+      setLatestFetchedTracks([]);
+    } finally {
+      setIsLoadingLatest(false);
+    }
+  };
 
   const loadArtistLiveStreams = async (targetArtist: Artist) => {
     setIsLoadingLive(true);
@@ -114,6 +129,7 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
   useEffect(() => {
     setSortMode('popular');
     setExtraLoadedTracks([]);
+    setLatestFetchedTracks([]);
     setLiveTracks([]);
     setArchiveTracks([]);
     setSelectedAlbumTitle(null);
@@ -121,6 +137,7 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
     setBioExpanded(false);
     if (isOpen && artist) {
       loadArtistLiveStreams(artist);
+      loadArtistLatestTracks(artist);
     }
   }, [artist?.id, isOpen]);
 
@@ -163,17 +180,71 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
     return parseInt(text.replace(/[^0-9]/g, ''), 10) || 0;
   };
 
-  const parseReleaseRecency = (text?: string, title?: string): number => {
-    const str = `${text || ''} ${title || ''}`;
-    if (str.includes('2025')) return 2025;
-    if (str.includes('2024') || str.includes('最新')) return 2024.9;
-    if (str.includes('2023')) return 2023;
-    if (str.includes('2022')) return 2022;
-    if (str.includes('2021')) return 2021;
-    if (str.includes('2020')) return 2020;
-    if (str.includes('2019')) return 2019;
-    if (str.includes('2018')) return 2018;
-    return 2020;
+  const parseReleaseRecency = (text?: string, title?: string, isLive?: boolean): number => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (isLive) return nowSec + 10_000_000;
+
+    const rawText = (text || '').trim();
+    if (rawText) {
+      // Japanese relative time: e.g. "3 時間前", "2 日前 に配信済み", "3 週間前", "5 か月前", "1 年前"
+      const jaRel = rawText.match(/(\d+)\s*(秒|分|時間|日|週間|か月|ヶ月|カ月|年)前/);
+      if (jaRel) {
+        const val = parseInt(jaRel[1], 10);
+        const unit = jaRel[2];
+        const unitSec: Record<string, number> = {
+          秒: 1,
+          分: 60,
+          時間: 3600,
+          日: 86400,
+          週間: 604800,
+          か月: 2592000,
+          ヶ月: 2592000,
+          カ月: 2592000,
+          年: 31536000,
+        };
+        return nowSec - val * (unitSec[unit] || 86400);
+      }
+
+      // English relative time: e.g. "2 days ago", "Streamed 3 weeks ago", "1 year ago"
+      const enRel = rawText.match(/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s*ago/i);
+      if (enRel) {
+        const val = parseInt(enRel[1], 10);
+        const unit = enRel[2].toLowerCase();
+        const unitSec: Record<string, number> = {
+          second: 1,
+          minute: 60,
+          hour: 3600,
+          day: 86400,
+          week: 604800,
+          month: 2592000,
+          year: 31536000,
+        };
+        return nowSec - val * (unitSec[unit] || 86400);
+      }
+
+      // Full or year-month date: e.g. "2026/11/05", "2025-08-12", "2026年5月"
+      const fullDate = rawText.match(/(20\d{2}|19\d{2})[\/\-年](\d{1,2})(?:[\/\-月](\d{1,2}))?/);
+      if (fullDate) {
+        const y = parseInt(fullDate[1], 10);
+        const m = Math.max(1, Math.min(12, parseInt(fullDate[2], 10)));
+        const d = fullDate[3] ? Math.max(1, Math.min(31, parseInt(fullDate[3], 10))) : 15;
+        return Math.floor(Date.UTC(y, m - 1, d) / 1000);
+      }
+    }
+
+    // Fallback: 4-digit year in publishedTimeText or title
+    const combined = `${rawText} ${title || ''}`;
+    const yearMatch = combined.match(/(20\d{2}|19\d{2})/);
+    if (yearMatch) {
+      const y = parseInt(yearMatch[1], 10);
+      return Math.floor(Date.UTC(y, 6, 1) / 1000);
+    }
+
+    if (combined.includes('最新')) {
+      return nowSec - 86400 * 30;
+    }
+
+    return 0;
   };
 
   const handleLoadMoreFromYouTube = async () => {
@@ -207,7 +278,12 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
 
     if (sortMode === 'live') {
       const seen = new Set<string>();
-      let liveList = [...liveTracks, ...archiveTracks].filter((t) => {
+      const sortedArchives = [...archiveTracks].sort(
+        (a, b) =>
+          parseReleaseRecency(b.publishedTimeText, b.title, false) -
+          parseReleaseRecency(a.publishedTimeText, a.title, false)
+      );
+      let liveList = [...liveTracks, ...sortedArchives].filter((t) => {
         if (!t?.youtubeId || seen.has(t.youtubeId)) return false;
         seen.add(t.youtubeId);
         return true;
@@ -226,7 +302,12 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
     const trackMap = new Map<string, Track>();
     const registerTrack = (t: Track) => {
       if (isTrackGenuinelyByArtist(t, artist)) {
-        trackMap.set(t.youtubeId || t.id, t);
+        const key = t.youtubeId || t.id;
+        const existing = trackMap.get(key);
+        // Prefer the entry that has a richer publishedTimeText / viewCountText
+        if (!existing || (!existing.publishedTimeText && t.publishedTimeText)) {
+          trackMap.set(key, t);
+        }
       }
     };
 
@@ -234,6 +315,7 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
     if (artist.latestTracks) {
       artist.latestTracks.forEach(registerTrack);
     }
+    latestFetchedTracks.forEach(registerTrack);
     extraLoadedTracks.forEach(registerTrack);
 
     const combinedList = Array.from(trackMap.values());
@@ -248,9 +330,10 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
       });
     } else {
       sortedList = [...combinedList].sort((a, b) => {
-        const rA = parseReleaseRecency(a.publishedTimeText, a.album);
-        const rB = parseReleaseRecency(b.publishedTimeText, b.album);
-        return rB - rA;
+        const rA = parseReleaseRecency(a.publishedTimeText, a.title || a.album, a.isLive);
+        const rB = parseReleaseRecency(b.publishedTimeText, b.title || b.album, b.isLive);
+        if (rA !== rB) return rB - rA;
+        return parseViewCount(b.viewCountText) - parseViewCount(a.viewCountText);
       });
     }
 
@@ -268,7 +351,7 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
       );
     }
     return sortedList;
-  }, [artist, sortMode, filterQuery, extraLoadedTracks, liveTracks, selectedAlbumTitle]);
+  }, [artist, sortMode, filterQuery, extraLoadedTracks, latestFetchedTracks, liveTracks, archiveTracks, selectedAlbumTitle]);
 
   if (!isOpen || !artist) return null;
 
@@ -641,14 +724,23 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
                 </button>
 
                 <button
-                  onClick={() => setSortMode('latest')}
+                  onClick={() => {
+                    setSortMode('latest');
+                    if (latestFetchedTracks.length === 0 && !isLoadingLatest) {
+                      loadArtistLatestTracks(artist);
+                    }
+                  }}
                   className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                     sortMode === 'latest'
                       ? 'bg-white text-black'
                       : 'bg-white/[0.08] text-neutral-200 hover:bg-white/[0.15]'
                   }`}
                 >
-                  <Calendar className="w-3.5 h-3.5" />
+                  {isLoadingLatest && sortMode === 'latest' ? (
+                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Calendar className="w-3.5 h-3.5" />
+                  )}
                   <span>最新順</span>
                 </button>
 

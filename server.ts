@@ -70,6 +70,7 @@ async function startServer() {
     }
 
     const liveOnly = String(req.query.live || '') === '1' || String(req.query.live || '') === 'true';
+    const sortBy = String(req.query.sort || '').toLowerCase();
 
     try {
       const ytBody: any = {
@@ -86,6 +87,9 @@ async function startServer() {
       if (liveOnly) {
         // YouTube search filter parameter for currently live streams
         ytBody.params = 'EgJAAQ==';
+      } else if (sortBy === 'date') {
+        // YouTube search sort parameter for upload date (newest first)
+        ytBody.params = 'CAI=';
       }
 
       const response = await fetch('https://www.youtube.com/youtubei/v1/search', {

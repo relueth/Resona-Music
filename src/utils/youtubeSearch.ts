@@ -185,11 +185,15 @@ function searchLocalCatalog(query: string): Track[] {
  * Real YouTube Search querying YouTube's complete global library
  * Uses non-blocking async fetch first (intercepted asynchronously by Android WebView IO thread or Vite/Express server)
  */
-export async function searchYouTube(query: string, options?: { liveOnly?: boolean }): Promise<Track[]> {
+export async function searchYouTube(
+  query: string,
+  options?: { liveOnly?: boolean; sortBy?: 'date' }
+): Promise<Track[]> {
   const trimmed = (query || '').trim();
   if (!trimmed) return [];
   const liveOnly = Boolean(options?.liveOnly);
-  const cacheKey = liveOnly ? `live::${trimmed}` : trimmed;
+  const sortByDate = !liveOnly && options?.sortBy === 'date';
+  const cacheKey = liveOnly ? `live::${trimmed}` : sortByDate ? `date::${trimmed}` : trimmed;
 
   if (searchCache.has(cacheKey)) {
     return searchCache.get(cacheKey)!;
@@ -197,7 +201,7 @@ export async function searchYouTube(query: string, options?: { liveOnly?: boolea
 
   // 1. Async Backend / Vite / Android WebResourceResponse (/api/youtube/search) — Zero JS thread blocking!
   try {
-    const url = `/api/youtube/search?q=${encodeURIComponent(trimmed)}${liveOnly ? '&live=1' : ''}`;
+    const url = `/api/youtube/search?q=${encodeURIComponent(trimmed)}${liveOnly ? '&live=1' : ''}${sortByDate ? '&sort=date' : ''}`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(7000),

@@ -14,15 +14,21 @@ public class YouTubeNativeSearcher {
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     public static String search(String query) {
-        return search(query, false);
+        return search(query, false, false);
     }
 
     public static String search(String query, boolean liveOnly) {
+        return search(query, liveOnly, false);
+    }
+
+    public static String search(String query, boolean liveOnly, boolean sortByDate) {
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
             String urlStr = "https://www.youtube.com/results?search_query=" + encoded;
             if (liveOnly) {
                 urlStr += "&sp=EgJAAQ%253D%253D";
+            } else if (sortByDate) {
+                urlStr += "&sp=CAI%253D";
             }
             URL url = new URL(urlStr);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
