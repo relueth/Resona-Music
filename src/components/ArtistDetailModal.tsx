@@ -17,7 +17,7 @@ import {
 import { searchYouTube } from '../utils/youtubeSearch';
 import { Artist } from '../types/artist';
 import { Track } from '../types/music';
-import { isTrackGenuinelyByArtist } from '../data/artists';
+import { isTrackGenuinelyByArtist, isArtistMatch } from '../data/artists';
 
 interface ArtistDetailModalProps {
   isOpen: boolean;
@@ -30,6 +30,8 @@ interface ArtistDetailModalProps {
   likedTrackIds: string[];
   onToggleLikeTrack: (trackId: string) => void;
   onOpenAddToPlaylist?: (track: Track) => void;
+  isFollowing?: boolean;
+  onToggleFollow?: (artist: Artist) => void;
 }
 
 export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
@@ -43,37 +45,77 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
   likedTrackIds,
   onToggleLikeTrack,
   onOpenAddToPlaylist,
+  isFollowing: propIsFollowing,
+  onToggleFollow,
 }) => {
-  const [sortMode, setSortMode] = useState<'popular' | 'latest'>('popular');
+  const [sortMode, setSortMode] = useState<'popular' | 'latest' | 'live'>('popular');
   const [filterQuery, setFilterQuery] = useState('');
   const [extraLoadedTracks, setExtraLoadedTracks] = useState<Track[]>([]);
+  const [liveTracks, setLiveTracks] = useState<Track[]>([]);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isLoadingLive, setIsLoadingLive] = useState(false);
   const [selectedAlbumTitle, setSelectedAlbumTitle] = useState<string | null>(null);
   const [bioExpanded, setBioExpanded] = useState(false);
 
+  const loadArtistLiveStreams = async (targetArtist: Artist) => {
+    setIsLoadingLive(true);
+    try {
+      const results = await searchYouTube(targetArtist.name, { liveOnly: true });
+      const existingLive = [...targetArtist.topTracks, ...(targetArtist.latestTracks || [])].filter(
+        (t) => Boolean(t?.isLive)
+      );
+      const map = new Map<string, Track>();
+      [...existingLive, ...results].forEach((t) => {
+        if (!t?.youtubeId) return;
+        const matchesArtist =
+          isArtistMatch(t.artist, targetArtist.name) ||
+          (t.title || '').toLowerCase().includes(targetArtist.name.toLowerCase());
+        if (matchesArtist) {
+          map.set(t.youtubeId, { ...t, isLive: true, duration: 0, durationText: 'LIVE' });
+        }
+      });
+      setLiveTracks(Array.from(map.values()));
+    } catch {
+      setLiveTracks([]);
+    } finally {
+      setIsLoadingLive(false);
+    }
+  };
+
   useEffect(() => {
+    setSortMode('popular');
     setExtraLoadedTracks([]);
+    setLiveTracks([]);
     setSelectedAlbumTitle(null);
     setFilterQuery('');
     setBioExpanded(false);
-  }, [artist?.id]);
+    if (isOpen && artist) {
+      loadArtistLiveStreams(artist);
+    }
+  }, [artist?.id, isOpen]);
 
-  const [isFollowing, setIsFollowing] = useState<boolean>(false);
+  const [localIsFollowing, setLocalIsFollowing] = useState<boolean>(false);
 
   useEffect(() => {
     if (!artist) return;
     try {
       const saved = localStorage.getItem(`resona_artist_follow_${artist.id}`);
-      setIsFollowing(saved === 'true');
+      setLocalIsFollowing(saved === 'true');
     } catch {
-      setIsFollowing(false);
+      setLocalIsFollowing(false);
     }
   }, [artist?.id]);
 
+  const isFollowing = propIsFollowing !== undefined ? propIsFollowing : localIsFollowing;
+
   const toggleFollow = () => {
     if (!artist) return;
+    if (onToggleFollow) {
+      onToggleFollow(artist);
+      return;
+    }
     const next = !isFollowing;
-    setIsFollowing(next);
+    setLocalIsFollowing(next);
     try {
       localStorage.setItem(`resona_artist_follow_${artist.id}`, String(next));
     } catch {}
@@ -133,6 +175,19 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
   const displayedTracks = useMemo(() => {
     if (!artist) return [];
 
+    if (sortMode === 'live') {
+      let liveList = [...liveTracks];
+      if (filterQuery.trim()) {
+        const q = filterQuery.toLowerCase().trim();
+        liveList = liveList.filter(
+          (t) =>
+            (t.title || '').toLowerCase().includes(q) ||
+            (t.artist || '').toLowerCase().includes(q)
+        );
+      }
+      return liveList;
+    }
+
     const trackMap = new Map<string, Track>();
     const registerTrack = (t: Track) => {
       if (isTrackGenuinelyByArtist(t, artist)) {
@@ -178,7 +233,7 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
       );
     }
     return sortedList;
-  }, [artist, sortMode, filterQuery, extraLoadedTracks, selectedAlbumTitle]);
+  }, [artist, sortMode, filterQuery, extraLoadedTracks, liveTracks, selectedAlbumTitle]);
 
   if (!isOpen || !artist) return null;
 
@@ -239,8 +294,8 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
             if (navigator.share) {
               navigator
                 .share({
-                  title: `${artist.name} - Resona Music`,
-                  text: `${artist.name}の楽曲をResona Musicで聴く`,
+                  title: `${artist.name} - Super Music`,
+                  text: `${artist.name}の楽曲をSuper Musicで聴く`,
                   url: window.location.href,
                 })
                 .catch(() => {});
@@ -360,23 +415,60 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
           </button>
         </div>
 
+        {/* Now Live Banner (shown when artist has active live streams) */}
+        {liveTracks.length > 0 && sortMode !== 'live' && (
+          <div
+            onClick={() => onPlayTrack(liveTracks[0], liveTracks)}
+            className="p-3.5 rounded-xl bg-gradient-to-r from-[#ff0033]/20 via-[#1f0a10] to-[#161616] border border-[#ff0033]/35 flex items-center justify-between gap-3 cursor-pointer hover:border-[#ff0033]/60 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <img
+                src={liveTracks[0].thumbnail}
+                alt={liveTracks[0].title}
+                className="w-12 h-12 rounded-md object-cover shrink-0 bg-neutral-900"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#ff4d6d]">
+                  <span className="w-2 h-2 rounded-full bg-[#ff0033] animate-pulse" />
+                  LIVE 配信中 ({liveTracks.length}件)
+                </div>
+                <div className="text-sm font-bold text-white truncate">{liveTracks[0].title}</div>
+                <div className="text-xs text-neutral-300 truncate">{liveTracks[0].viewCountText || 'タップして再生'}</div>
+              </div>
+            </div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setSortMode('live');
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold shrink-0 cursor-pointer"
+            >
+              一覧
+            </button>
+          </div>
+        )}
+
         {/* Songs Section */}
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-baseline gap-2.5">
-                <span>曲</span>
-                <span className="text-xs font-medium text-neutral-400">{displayedTracks.length}曲</span>
+                <span>{sortMode === 'live' ? 'ライブ配信' : '曲'}</span>
+                <span className="text-xs font-medium text-neutral-400">
+                  {displayedTracks.length}{sortMode === 'live' ? '件' : '曲'}
+                </span>
               </h2>
               <p className="text-xs text-neutral-400 mt-0.5">
-                {sortMode === 'popular'
+                {sortMode === 'live'
+                  ? '現在配信中のYouTubeライブ'
+                  : sortMode === 'popular'
                   ? '人気の楽曲（ストリーミング再生回数順）'
                   : '最新リリース順'}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {/* YouTube Music Style Sort Chips (人気順 / 最新順) */}
+              {/* YouTube Music Style Sort Chips (人気順 / 最新順 / ライブ) */}
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setSortMode('popular')}
@@ -400,6 +492,27 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
                 >
                   <Calendar className="w-3.5 h-3.5" />
                   <span>最新順</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setSortMode('live');
+                    if (liveTracks.length === 0 && !isLoadingLive) {
+                      loadArtistLiveStreams(artist);
+                    }
+                  }}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    sortMode === 'live'
+                      ? 'bg-white text-black'
+                      : 'bg-white/[0.08] text-neutral-200 hover:bg-white/[0.15]'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      liveTracks.length > 0 ? 'bg-[#ff0033] animate-pulse' : 'bg-[#ff0033]/70'
+                    }`}
+                  />
+                  <span>ライブ{liveTracks.length > 0 ? ` (${liveTracks.length})` : ''}</span>
                 </button>
               </div>
 
@@ -432,109 +545,132 @@ export const ArtistDetailModal: React.FC<ArtistDetailModalProps> = ({
           )}
 
           {/* Borderless Flat YouTube Music Track Rows */}
-          <div className="divide-y divide-white/[0.06]">
-            {displayedTracks.map((track, idx) => {
-              const isCurrent =
-                currentTrack?.id === track.id || currentTrack?.youtubeId === track.youtubeId;
-              const isLiked = likedTrackIds.includes(track.id);
+          {sortMode === 'live' && isLoadingLive ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-xs text-neutral-400">
+              <span className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+              <span>{artist.name} のライブ配信を検索中...</span>
+            </div>
+          ) : sortMode === 'live' && displayedTracks.length === 0 ? (
+            <div className="py-10 text-center text-sm text-neutral-400 space-y-3">
+              <p>現在 {artist.name} の配信中ライブは見つかりませんでした。</p>
+              <button
+                onClick={() => loadArtistLiveStreams(artist)}
+                className="px-4 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white cursor-pointer"
+              >
+                ライブを再検索
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {displayedTracks.map((track, idx) => {
+                const isCurrent =
+                  currentTrack?.id === track.id || currentTrack?.youtubeId === track.youtubeId;
+                const isLiked = likedTrackIds.includes(track.id);
 
-              return (
-                <div
-                  key={`${track.id}-${idx}`}
-                  onClick={() => onPlayTrack(track, displayedTracks)}
-                  className={`py-2.5 px-2 sm:px-3 -mx-2 sm:-mx-3 rounded-lg transition-colors cursor-pointer flex items-center justify-between group ${
-                    isCurrent ? 'bg-white/[0.09]' : 'hover:bg-white/[0.06]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    {/* Track Index or Animated Equalizer */}
-                    <div className="w-6 text-center text-xs font-medium text-neutral-400 shrink-0 tabular-nums">
-                      {isCurrent && isPlaying ? (
-                        <div className="h-3.5 flex items-end justify-center gap-[2px]">
-                          <span className="w-[3px] bg-white rounded-full eq-bar-1" />
-                          <span className="w-[3px] bg-white rounded-full eq-bar-2" />
-                          <span className="w-[3px] bg-white rounded-full eq-bar-3" />
-                        </div>
-                      ) : (
-                        <span>{idx + 1}</span>
-                      )}
-                    </div>
-
-                    {/* Crisp Square Thumbnail */}
-                    <div className="relative w-12 h-12 rounded-[4px] overflow-hidden shrink-0 bg-neutral-900">
-                      <img
-                        src={track.thumbnail}
-                        alt={track.title}
-                        className="w-full h-full object-cover"
-                      />
-                      <div
-                        className={`absolute inset-0 bg-black/55 flex items-center justify-center transition-opacity ${
-                          isCurrent ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        }`}
-                      >
-                        {isCurrent && isPlaying ? (
-                          <Pause className="w-4 h-4 fill-white text-white" />
-                        ) : (
-                          <Play className="w-4 h-4 fill-white text-white ml-0.5" />
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Track Meta */}
-                    <div className="min-w-0 flex-1">
-                      <h4 className={`text-sm font-medium truncate ${isCurrent ? 'text-white font-semibold' : 'text-white'}`}>
-                        {track.title}
-                      </h4>
-                      <div className="text-xs text-neutral-400 truncate mt-0.5 flex items-center gap-1.5">
-                        <span className="truncate">{track.album || 'シングル'}</span>
-                        {track.viewCountText && (
-                          <>
-                            <span className="text-neutral-600">•</span>
-                            <span className="shrink-0">{track.viewCountText}</span>
-                          </>
-                        )}
-                        {track.publishedTimeText && (
-                          <>
-                            <span className="text-neutral-600">•</span>
-                            <span className="shrink-0">{track.publishedTimeText}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Actions */}
+                return (
                   <div
-                    className="flex items-center gap-1 shrink-0 ml-3"
-                    onClick={(e) => e.stopPropagation()}
+                    key={`${track.id}-${idx}`}
+                    onClick={() => onPlayTrack(track, displayedTracks)}
+                    className={`py-2.5 px-2 sm:px-3 -mx-2 sm:-mx-3 rounded-lg transition-colors cursor-pointer flex items-center justify-between group ${
+                      isCurrent ? 'bg-white/[0.09]' : 'hover:bg-white/[0.06]'
+                    }`}
                   >
-                    <button
-                      onClick={() => onToggleLikeTrack(track.id)}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                      title="お気に入り"
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      {/* Track Index or Animated Equalizer */}
+                      <div className="w-6 text-center text-xs font-medium text-neutral-400 shrink-0 tabular-nums">
+                        {isCurrent && isPlaying ? (
+                          <div className="h-3.5 flex items-end justify-center gap-[2px]">
+                            <span className="w-[3px] bg-white rounded-full eq-bar-1" />
+                            <span className="w-[3px] bg-white rounded-full eq-bar-2" />
+                            <span className="w-[3px] bg-white rounded-full eq-bar-3" />
+                          </div>
+                        ) : (
+                          <span>{idx + 1}</span>
+                        )}
+                      </div>
+
+                      {/* Crisp Square Thumbnail */}
+                      <div className="relative w-12 h-12 rounded-[4px] overflow-hidden shrink-0 bg-neutral-900">
+                        <img
+                          src={track.thumbnail}
+                          alt={track.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <div
+                          className={`absolute inset-0 bg-black/55 flex items-center justify-center transition-opacity ${
+                            isCurrent ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                          }`}
+                        >
+                          {isCurrent && isPlaying ? (
+                            <Pause className="w-4 h-4 fill-white text-white" />
+                          ) : (
+                            <Play className="w-4 h-4 fill-white text-white ml-0.5" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Track Meta */}
+                      <div className="min-w-0 flex-1">
+                        <h4 className={`text-sm font-medium truncate flex items-center gap-1.5 ${isCurrent ? 'text-white font-semibold' : 'text-white'}`}>
+                          {track.isLive && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ff0033] text-[9px] font-extrabold text-white shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                              LIVE
+                            </span>
+                          )}
+                          <span className="truncate">{track.title}</span>
+                        </h4>
+                        <div className="text-xs text-neutral-400 truncate mt-0.5 flex items-center gap-1.5">
+                          <span className="truncate">{track.album || 'シングル'}</span>
+                          {track.viewCountText && (
+                            <>
+                              <span className="text-neutral-600">•</span>
+                              <span className="shrink-0">{track.viewCountText}</span>
+                            </>
+                          )}
+                          {track.publishedTimeText && (
+                            <>
+                              <span className="text-neutral-600">•</span>
+                              <span className="shrink-0">{track.publishedTimeText}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Actions */}
+                    <div
+                      className="flex items-center gap-1 shrink-0 ml-3"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#ff0033] text-[#ff0033]' : ''}`} />
-                    </button>
-
-                    {onOpenAddToPlaylist && (
                       <button
-                        onClick={() => onOpenAddToPlaylist(track)}
+                        onClick={() => onToggleLikeTrack(track.id)}
                         className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                        title="プレイリストに追加"
-                        aria-label="プレイリストに追加"
+                        title="お気に入り"
                       >
-                        <ListPlus className="w-4 h-4" />
+                        <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#ff0033] text-[#ff0033]' : ''}`} />
                       </button>
-                    )}
 
-                    <span className="text-xs text-neutral-400 tabular-nums w-11 text-right hidden sm:inline-block">
-                      {track.durationText || formatDuration(track.duration)}
-                    </span>
+                      {onOpenAddToPlaylist && (
+                        <button
+                          onClick={() => onOpenAddToPlaylist(track)}
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                          title="プレイリストに追加"
+                          aria-label="プレイリストに追加"
+                        >
+                          <ListPlus className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      <span className="text-xs text-neutral-400 tabular-nums w-11 text-right hidden sm:inline-block">
+                        {track.isLive ? 'LIVE' : track.durationText || formatDuration(track.duration)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Load More from YouTube */}
           <div className="pt-2">

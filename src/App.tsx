@@ -389,10 +389,78 @@ export default function App() {
   const [isArtistModalOpen, setIsArtistModalOpen] = useState(false);
   const [searchCategory, setSearchCategory] = useState<'all' | 'tracks' | 'live' | 'artists'>('all');
 
+  const [followedArtists, setFollowedArtists] = useState<Artist[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const result: Artist[] = [];
+      const seen = new Set<string>();
+      const saved = localStorage.getItem('resona_followed_artists');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((a: Artist) => {
+            if (a && a.id && !seen.has(a.id)) {
+              seen.add(a.id);
+              result.push(a);
+            }
+          });
+        }
+      }
+      // Migrate legacy follow flags for curated artists if present
+      CURATED_ARTISTS.forEach((a) => {
+        if (!seen.has(a.id) && localStorage.getItem(`resona_artist_follow_${a.id}`) === 'true') {
+          seen.add(a.id);
+          result.push(a);
+        }
+      });
+      return result;
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('resona_followed_artists', JSON.stringify(followedArtists));
+    } catch {}
+  }, [followedArtists]);
+
+  const isArtistFollowed = useCallback(
+    (artistId: string) => followedArtists.some((a) => a.id === artistId),
+    [followedArtists]
+  );
+
+  const handleToggleFollowArtist = useCallback((art: Artist) => {
+    setFollowedArtists((prev) => {
+      const exists = prev.some((a) => a.id === art.id);
+      const next = exists
+        ? prev.filter((a) => a.id !== art.id)
+        : [art, ...prev];
+      try {
+        localStorage.setItem('resona_followed_artists', JSON.stringify(next));
+        localStorage.setItem(`resona_artist_follow_${art.id}`, String(!exists));
+      } catch {}
+      showPlaylistToast(exists ? `${art.name} のフォローを解除しました` : `${art.name} をフォローしました`);
+      return next;
+    });
+  }, []);
+
   const handleOpenArtist = useCallback((artistName: string) => {
     setIsPlayerModalOpen(false); // Seamlessly dismiss player modal so artist profile is visible
     const profile = getArtistProfile(artistName, [...tracks, ...youtubeSearchResults]);
     setSelectedArtist(profile);
+    setIsArtistModalOpen(true);
+  }, [tracks, youtubeSearchResults]);
+
+  const handleOpenFollowedArtist = useCallback((art: Artist) => {
+    setIsPlayerModalOpen(false);
+    const refreshed = getArtistProfile(art.name, [...tracks, ...youtubeSearchResults]);
+    // Keep saved artist identity/artwork while incorporating any newly discovered tracks
+    setSelectedArtist({
+      ...refreshed,
+      id: art.id,
+      avatar: art.avatar || refreshed.avatar,
+      bannerImage: art.bannerImage || refreshed.bannerImage,
+    });
     setIsArtistModalOpen(true);
   }, [tracks, youtubeSearchResults]);
 
@@ -1601,18 +1669,6 @@ export default function App() {
     { id: 'sleep', label: '睡眠', gradient: 'from-slate-500/70 to-slate-900/60', icon: <Moon className="w-5 h-5" />, desc: '眠りへ誘う穏やかな音' },
     { id: 'party', label: 'パーティー', gradient: 'from-fuchsia-500/70 to-purple-900/60', icon: <Sparkles className="w-5 h-5" />, desc: '盛り上がる定番ヒット' },
   ];
-
-  const followedArtists = useMemo(
-    () =>
-      CURATED_ARTISTS.filter((a) => {
-        try {
-          return localStorage.getItem(`resona_artist_follow_${a.id}`) === 'true';
-        } catch {
-          return false;
-        }
-      }),
-    [activeTab, isArtistModalOpen]
-  );
 
   const likedTracks = useMemo(() => {
     const seen = new Set<string>();
@@ -2871,36 +2927,39 @@ export default function App() {
                 </section>
               )}
 
-              {/* Artists */}
+              {/* Artists (Followed only — no recommended fallback) */}
               {libraryFilter === 'artists' && (
                 <section className="space-y-4">
-                  {followedArtists.length === 0 && (
-                    <p className="text-sm text-neutral-400">
-                      フォロー中のアーティストはまだいません。おすすめのアーティストから探してみましょう。
-                    </p>
+                  {followedArtists.length > 0 ? (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-5">
+                      {followedArtists.map((art) => (
+                        <div
+                          key={`libart-${art.id}`}
+                          onClick={() => handleOpenFollowedArtist(art)}
+                          className="cursor-pointer group text-center"
+                        >
+                          <div className="aspect-square rounded-full overflow-hidden bg-neutral-900 shadow-lg">
+                            <img
+                              src={art.avatar}
+                              alt={art.name}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                              loading="lazy"
+                            />
+                          </div>
+                          <div className="mt-2.5 text-sm font-semibold text-white truncate group-hover:underline">{art.name}</div>
+                          <div className="text-xs text-neutral-400 truncate">フォロー中</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-16 text-center text-neutral-400 space-y-2">
+                      <Users className="w-10 h-10 mx-auto text-neutral-600" />
+                      <p className="text-sm">フォロー中のアーティストはまだいません</p>
+                      <p className="text-xs text-neutral-500">
+                        アーティストページの「フォロー」を押すとここに追加されます
+                      </p>
+                    </div>
                   )}
-                  <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-5">
-                    {(followedArtists.length > 0 ? followedArtists : CURATED_ARTISTS).map((art) => (
-                      <div
-                        key={`libart-${art.id}`}
-                        onClick={() => handleOpenArtist(art.name)}
-                        className="cursor-pointer group text-center"
-                      >
-                        <div className="aspect-square rounded-full overflow-hidden bg-neutral-900 shadow-lg">
-                          <img
-                            src={art.avatar}
-                            alt={art.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            loading="lazy"
-                          />
-                        </div>
-                        <div className="mt-2.5 text-sm font-semibold text-white truncate group-hover:underline">{art.name}</div>
-                        <div className="text-xs text-neutral-400 truncate">
-                          {followedArtists.length > 0 ? 'フォロー中' : 'おすすめ'}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 </section>
               )}
 
@@ -3028,9 +3087,11 @@ export default function App() {
         })}
       </nav>
 
-      {/* Background-resilient Unified Audio Stream Engines (Deck A + Deck B) */}
+      {/* Background-resilient Unified Audio Stream Engines (Deck A + Deck B)
+          Size 240x135 + opacity 0.01 ensures YouTube Live HLS decodes audio cleanly on Android WebView
+          while pointer-events-none prevents intercepting any taps */}
       <div
-        className="fixed bottom-0 right-0 w-2 h-2 opacity-100 overflow-hidden pointer-events-none z-0"
+        className="fixed bottom-0 right-0 w-[240px] h-[135px] opacity-[0.01] overflow-hidden pointer-events-none z-0"
         title="Background Audio Engine"
         aria-hidden="true"
       >
@@ -3326,6 +3387,8 @@ export default function App() {
           likedTrackIds={likedTrackIds}
           onToggleLikeTrack={toggleLikeTrackId}
           onOpenAddToPlaylist={handleOpenAddToPlaylist}
+          isFollowing={selectedArtist ? isArtistFollowed(selectedArtist.id) : false}
+          onToggleFollow={handleToggleFollowArtist}
         />
       )}
 

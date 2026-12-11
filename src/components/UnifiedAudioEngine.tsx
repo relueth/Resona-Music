@@ -255,6 +255,7 @@ export const UnifiedAudioEngine = React.memo(
           ref={ytPlayerRef}
           instanceId={instanceId}
           youtubeId={youtubeId}
+          isLive={isLive}
           isPlaying={isPlaying && engineMode === 'youtube_embed'}
           volume={volume}
           isMuted={isMuted}

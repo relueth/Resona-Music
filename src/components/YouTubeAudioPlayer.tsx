@@ -22,6 +22,7 @@ export interface YouTubePlayerRef {
 interface YouTubeAudioPlayerProps {
   instanceId?: string;
   youtubeId: string;
+  isLive?: boolean;
   isPlaying: boolean;
   volume: number;
   isMuted: boolean;
@@ -64,6 +65,7 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
     {
       instanceId = 'main',
       youtubeId,
+      isLive = false,
       isPlaying,
       volume,
       isMuted,
@@ -82,6 +84,15 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
     const hasTriggeredEndRef = useRef<boolean>(false);
     const isPlayingRef = useRef<boolean>(isPlaying);
     isPlayingRef.current = isPlaying;
+
+    const isLiveRef = useRef<boolean>(isLive);
+    isLiveRef.current = isLive;
+
+    const volumeRef = useRef<number>(volume);
+    volumeRef.current = volume;
+
+    const isMutedRef = useRef<boolean>(isMuted);
+    isMutedRef.current = isMuted;
 
     const youtubeIdRef = useRef(youtubeId);
     youtubeIdRef.current = youtubeId;
@@ -212,11 +223,22 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
         if (playerRef.current) {
           try {
             hasTriggeredEndRef.current = false;
-            playerRef.current.loadVideoById({
-              videoId: youtubeId,
-              suggestedQuality: 'hd1080',
-            });
-            if (isPlaying) {
+            if (isLiveRef.current) {
+              // Live streams work best with plain videoId (no startSeconds / hd1080 lock)
+              playerRef.current.loadVideoById(youtubeId);
+            } else {
+              playerRef.current.loadVideoById({
+                videoId: youtubeId,
+                suggestedQuality: 'hd1080',
+              });
+            }
+            if (isMutedRef.current) {
+              playerRef.current.mute?.();
+            } else {
+              playerRef.current.unMute?.();
+              playerRef.current.setVolume?.(volumeRef.current);
+            }
+            if (isPlayingRef.current) {
               playerRef.current.playVideo();
             }
           } catch (e) {
@@ -258,11 +280,18 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
             onReady: (event: any) => {
               if (!isSubscribed) return;
               isReadyRef.current = true;
-              event.target.setVolume(isMuted ? 0 : volume);
-              try {
-                event.target.setPlaybackQuality('hd1080');
-              } catch {}
-              if (isPlaying) {
+              if (isMutedRef.current) {
+                event.target.mute?.();
+              } else {
+                event.target.unMute?.();
+                event.target.setVolume?.(volumeRef.current);
+              }
+              if (!isLiveRef.current) {
+                try {
+                  event.target.setPlaybackQuality('hd1080');
+                } catch {}
+              }
+              if (isPlayingRef.current) {
                 event.target.playVideo();
               }
               onPlayerReady?.();
@@ -277,7 +306,19 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
                   onTrackEndedRef.current();
                 }
               } else if (event.data === 1) {
-                // Video is currently playing
+                // Ensure audio is unmuted & at target volume when live/VOD playback actually begins
+                try {
+                  if (isMutedRef.current) {
+                    event.target.mute?.();
+                  } else {
+                    event.target.unMute?.();
+                    event.target.setVolume?.(volumeRef.current);
+                  }
+                } catch {}
+              } else if ((event.data === 3 || event.data === -1) && isLiveRef.current && isPlayingRef.current) {
+                try {
+                  event.target.playVideo?.();
+                } catch {}
               }
             },
             onError: (event: any) => {
@@ -301,6 +342,12 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
       if (!isReadyRef.current || !playerRef.current) return;
       try {
         if (isPlaying) {
+          if (isMutedRef.current) {
+            playerRef.current.mute?.();
+          } else {
+            playerRef.current.unMute?.();
+            playerRef.current.setVolume?.(volumeRef.current);
+          }
           playerRef.current.playVideo();
         } else {
           playerRef.current.pauseVideo();
@@ -341,8 +388,9 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
               hasTriggeredEndRef.current = false;
             }
 
-            // Fallback detector: If current is within 0.45s of end, trigger onTrackEnded
-            if (dur > 3 && current >= dur - 0.45 && !hasTriggeredEndRef.current && isPlayingRef.current) {
+            // Fallback detector: Never trigger end-of-track by live edge proximity on YouTube Live streams!
+            // On live streams, getCurrentTime() continuously equals getDuration() (the live edge).
+            if (!isLiveRef.current && dur > 3 && current >= dur - 0.45 && !hasTriggeredEndRef.current && isPlayingRef.current) {
               hasTriggeredEndRef.current = true;
               onTrackEndedRef.current();
             }
@@ -387,8 +435,8 @@ export const YouTubeAudioPlayer = forwardRef<YouTubePlayerRef, YouTubeAudioPlaye
     }, []);
 
     return (
-      <div className="relative w-full h-full bg-black overflow-hidden pointer-events-auto">
-        <div ref={containerRef} className="w-full h-full" />
+      <div className="relative w-full h-full bg-black overflow-hidden pointer-events-none">
+        <div ref={containerRef} className="w-full h-full pointer-events-none" />
       </div>
     );
   }
