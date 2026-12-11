@@ -255,14 +255,41 @@ export default function App() {
     } catch {}
   }, [novelVoiceURI]);
 
-  const [likedTrackIds, setLikedTrackIds] = useState<string[]>(() => {
+  const [savedLikedTracks, setSavedLikedTracks] = useState<Track[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
-      const saved = localStorage.getItem('resona_liked_track_ids');
+      const saved = localStorage.getItem('resona_liked_tracks');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
       }
+    } catch {}
+    return [];
+  });
+
+  const [likedTrackIds, setLikedTrackIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const ids = new Set<string>();
+      const saved = localStorage.getItem('resona_liked_track_ids');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((id: any) => {
+            if (typeof id === 'string' && id) ids.add(id);
+          });
+        }
+      }
+      const savedObjs = localStorage.getItem('resona_liked_tracks');
+      if (savedObjs) {
+        const parsedObjs = JSON.parse(savedObjs);
+        if (Array.isArray(parsedObjs)) {
+          parsedObjs.forEach((t: any) => {
+            if (t && typeof t.id === 'string' && t.id) ids.add(t.id);
+          });
+        }
+      }
+      return Array.from(ids);
     } catch {}
     return [];
   });
@@ -272,6 +299,12 @@ export default function App() {
       localStorage.setItem('resona_liked_track_ids', JSON.stringify(likedTrackIds));
     } catch {}
   }, [likedTrackIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('resona_liked_tracks', JSON.stringify(savedLikedTracks));
+    } catch {}
+  }, [savedLikedTracks]);
 
   const [history, setHistory] = useState<Track[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -784,17 +817,106 @@ export default function App() {
     else setRepeatMode('off');
   };
 
-  // Like track toggle
+  const isTrackLiked = useCallback(
+    (track: Track | null | undefined): boolean => {
+      if (!track) return false;
+      if (likedTrackIds.includes(track.id)) return true;
+      return savedLikedTracks.some(
+        (t) => t.id === track.id || (Boolean(track.youtubeId) && t.youtubeId === track.youtubeId)
+      );
+    },
+    [likedTrackIds, savedLikedTracks]
+  );
+
+  // Unified bullet-proof Like toggle: persists full Track object synchronously to localStorage
+  // so liked songs NEVER disappear even when resona_user_tracks exceeds 200 items or app closes immediately.
+  const toggleLikeTrack = useCallback(
+    (trackOrId: Track | string) => {
+      const targetId = typeof trackOrId === 'string' ? trackOrId : trackOrId.id;
+      const findTrackObj = (): Track | undefined => {
+        if (typeof trackOrId !== 'string') return trackOrId;
+        if (currentTrack && currentTrack.id === targetId) return currentTrack;
+        const pools: Track[][] = [
+          savedLikedTracks,
+          tracks,
+          youtubeSearchResults,
+          history,
+          searchHistoryTracks,
+          queue,
+          ...playlists.map((p) => p.tracks),
+        ];
+        for (const pool of pools) {
+          const found = pool.find((t) => t && t.id === targetId);
+          if (found) return found;
+        }
+        return undefined;
+      };
+
+      const trackObj = findTrackObj();
+      const targetYoutubeId = trackObj?.youtubeId || '';
+
+      const matchesTarget = (t: Track) =>
+        t.id === targetId || (Boolean(targetYoutubeId) && t.youtubeId === targetYoutubeId);
+
+      const currentlyLiked =
+        likedTrackIds.includes(targetId) || savedLikedTracks.some(matchesTarget);
+
+      if (currentlyLiked) {
+        const nextIds = likedTrackIds.filter(
+          (id) =>
+            id !== targetId &&
+            !(
+              targetYoutubeId &&
+              savedLikedTracks.some((t) => t.id === id && t.youtubeId === targetYoutubeId)
+            )
+        );
+        const nextSaved = savedLikedTracks.filter((t) => !matchesTarget(t));
+        setLikedTrackIds(nextIds);
+        setSavedLikedTracks(nextSaved);
+        try {
+          localStorage.setItem('resona_liked_track_ids', JSON.stringify(nextIds));
+          localStorage.setItem('resona_liked_tracks', JSON.stringify(nextSaved));
+        } catch {}
+      } else {
+        const nextIds = likedTrackIds.includes(targetId)
+          ? likedTrackIds
+          : [targetId, ...likedTrackIds];
+        const nextSaved = trackObj
+          ? [trackObj, ...savedLikedTracks.filter((t) => !matchesTarget(t))]
+          : savedLikedTracks;
+        setLikedTrackIds(nextIds);
+        setSavedLikedTracks(nextSaved);
+        if (trackObj) {
+          setTracks((prev) => [
+            trackObj,
+            ...prev.filter((t) => !matchesTarget(t)),
+          ].slice(0, 200));
+          recordMoodListenEvent(activeMood, trackObj.id, 'like');
+        }
+        try {
+          localStorage.setItem('resona_liked_track_ids', JSON.stringify(nextIds));
+          localStorage.setItem('resona_liked_tracks', JSON.stringify(nextSaved));
+        } catch {}
+      }
+    },
+    [
+      currentTrack,
+      likedTrackIds,
+      savedLikedTracks,
+      tracks,
+      youtubeSearchResults,
+      history,
+      searchHistoryTracks,
+      queue,
+      playlists,
+      activeMood,
+    ]
+  );
+
+  // Like track toggle (for current playing track)
   const handleToggleLike = () => {
     if (!currentTrack) return;
-    const isCurrentlyLiked = likedTrackIds.includes(currentTrack.id);
-    if (isCurrentlyLiked) {
-      setLikedTrackIds((prev) => prev.filter((id) => id !== currentTrack.id));
-    } else {
-      setLikedTrackIds((prev) => [...prev, currentTrack.id]);
-      // Reward with +25 in Mood Learning
-      recordMoodListenEvent(activeMood, currentTrack.id, 'like');
-    }
+    toggleLikeTrack(currentTrack);
   };
 
   // Quick Mood Play (uses user's tracks if available, otherwise searches YouTube live)
@@ -1436,9 +1558,7 @@ export default function App() {
   const [isDesktopSearchFocused, setIsDesktopSearchFocused] = useState(false);
 
   const toggleLikeTrackId = (trackId: string) => {
-    setLikedTrackIds((prev) =>
-      prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [...prev, trackId]
-    );
+    toggleLikeTrack(trackId);
   };
 
   const greetingText = (() => {
@@ -1471,10 +1591,25 @@ export default function App() {
     [activeTab, isArtistModalOpen]
   );
 
-  const likedTracks = useMemo(
-    () => tracks.filter((t) => likedTrackIds.includes(t.id)),
-    [tracks, likedTrackIds]
-  );
+  const likedTracks = useMemo(() => {
+    const seen = new Set<string>();
+    const result: Track[] = [];
+    const addUnique = (t: Track) => {
+      if (!t) return;
+      const key = t.youtubeId || t.id;
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(t);
+    };
+    savedLikedTracks.forEach(addUnique);
+    tracks.forEach((t) => {
+      if (likedTrackIds.includes(t.id)) addUnique(t);
+    });
+    history.forEach((t) => {
+      if (likedTrackIds.includes(t.id)) addUnique(t);
+    });
+    return result;
+  }, [savedLikedTracks, tracks, history, likedTrackIds]);
 
   // Quick Picks columns (YouTube Music style: 4 rows per horizontally scrolling column)
   const quickPickColumns = useMemo(() => {
@@ -1498,7 +1633,7 @@ export default function App() {
     opts: { showIndex?: boolean; showQueueAdd?: boolean; onRemove?: (e: React.MouseEvent) => void; compact?: boolean } = {}
   ) => {
     const isCurrent = isTrackCurrent(track);
-    const isLiked = likedTrackIds.includes(track.id);
+    const isLiked = isTrackLiked(track);
     return (
       <div
         key={`${track.id}-${idx}`}
@@ -1553,7 +1688,7 @@ export default function App() {
 
         <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
-            onClick={() => toggleLikeTrackId(track.id)}
+            onClick={() => toggleLikeTrack(track)}
             className={`w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer ${
               isLiked ? 'text-[#ff0033]' : 'text-neutral-400 hover:text-white hidden sm:flex'
             }`}
@@ -2764,7 +2899,7 @@ export default function App() {
         onClickBar={() => setIsPlayerModalOpen(true)}
         onOpenArtist={handleOpenArtist}
         onOpenAddToPlaylist={handleOpenAddToPlaylist}
-        isLiked={currentTrack ? likedTrackIds.includes(currentTrack.id) : false}
+        isLiked={isTrackLiked(currentTrack)}
         onToggleLike={(e) => {
           e.stopPropagation();
           handleToggleLike();
@@ -2885,7 +3020,7 @@ export default function App() {
           repeatMode={repeatMode}
           queue={queue}
           currentQueueIndex={currentQueueIndex}
-          isLiked={currentTrack ? likedTrackIds.includes(currentTrack.id) : false}
+          isLiked={isTrackLiked(currentTrack)}
           onTogglePlay={() => setIsPlaying((prev) => !prev)}
           onNext={handleNext}
           onPrevious={handlePrevious}
