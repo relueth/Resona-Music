@@ -168,6 +168,8 @@ export default function App() {
   const [isSubMuted, setIsSubMuted] = useState<boolean>(false);
   const [isMixerOpen, setIsMixerOpen] = useState<boolean>(false);
   const subPlayerRef = useRef<UnifiedAudioEngineRef>(null);
+  const pendingMainSeekRef = useRef<{ youtubeId: string; seconds: number } | null>(null);
+  const pendingSubSeekRef = useRef<{ youtubeId: string; seconds: number } | null>(null);
 
   // Audiobook (Narou / Kakuyomu Narration State)
   const [bookshelf, setBookshelf] = useState<NovelWork[]>(() => {
@@ -808,6 +810,7 @@ export default function App() {
   // Track selection handler
   const playTrack = useCallback(
     (track: Track, newQueue?: Track[], moodContext?: MoodId) => {
+      pendingMainSeekRef.current = null;
       setCurrentTrack(track);
       setIsPlaying(true);
       currentTimeRef.current = 0;
@@ -1210,6 +1213,7 @@ export default function App() {
 
   // ===== Deck B (Simultaneous 2nd Music Track) Handlers =====
   const handleSelectSubTrack = useCallback((track: Track) => {
+    pendingSubSeekRef.current = null;
     setSubTrack(track);
     setIsSubPlaying(true);
     playbackClock.resetSub(track.duration);
@@ -1217,10 +1221,71 @@ export default function App() {
   }, []);
 
   const handleClearSubTrack = useCallback(() => {
+    pendingSubSeekRef.current = null;
     setIsSubPlaying(false);
     setSubTrack(null);
     playbackClock.resetSub(0);
   }, []);
+
+  // Swap Deck A (Main) and Deck B (Sub) while preserving playback positions
+  const handleSwapMainAndSub = useCallback(() => {
+    const oldMain = currentTrack;
+    const oldSub = subTrack;
+    if (!oldMain && !oldSub) return;
+
+    const oldMainPlaying = isPlaying;
+    const oldSubPlaying = isSubPlaying;
+    const oldMainPos =
+      oldMain && !oldMain.isLive
+        ? Math.floor(playbackClock.getMainSnapshot().currentTime || currentTimeRef.current || 0)
+        : 0;
+    const oldSubPos =
+      oldSub && !oldSub.isLive
+        ? Math.floor(playbackClock.getSubSnapshot().currentTime || 0)
+        : 0;
+
+    pendingMainSeekRef.current =
+      oldSub && oldSubPos > 2 ? { youtubeId: oldSub.youtubeId, seconds: oldSubPos } : null;
+    pendingSubSeekRef.current =
+      oldMain && oldMainPos > 2 ? { youtubeId: oldMain.youtubeId, seconds: oldMainPos } : null;
+
+    setCurrentTrack(oldSub);
+    setIsPlaying(Boolean(oldSub && oldSubPlaying));
+    setSubTrack(oldMain);
+    setIsSubPlaying(Boolean(oldMain && oldMainPlaying));
+
+    currentTimeRef.current = oldSubPos;
+    setDuration(oldSub?.duration || 0);
+    playbackClock.resetMain(oldSub?.duration || 0);
+    if (oldSub && oldSubPos > 0) {
+      playbackClock.updateMain(oldSubPos, oldSub.duration || 0);
+    }
+    playbackClock.resetSub(oldMain?.duration || 0);
+    if (oldMain && oldMainPos > 0) {
+      playbackClock.updateSub(oldMainPos, oldMain.duration || 0);
+    }
+
+    if (oldSub) {
+      setQueue((prev) => {
+        const idx = prev.findIndex((t) => t.id === oldSub.id || t.youtubeId === oldSub.youtubeId);
+        if (idx !== -1) {
+          setCurrentQueueIndex(idx);
+          return prev;
+        }
+        const nextQueue = [oldSub, ...prev];
+        setCurrentQueueIndex(0);
+        return nextQueue;
+      });
+    }
+
+    if (oldMain && oldSub) {
+      showPlaylistToast(`メインを「${oldSub.title}」に入れ替えました`);
+    } else if (oldSub) {
+      showPlaylistToast(`メイン曲に切り替えました: ${oldSub.title}`);
+    } else if (oldMain) {
+      showPlaylistToast(`Deck Bへ移動しました: ${oldMain.title}`);
+    }
+  }, [currentTrack, subTrack, isPlaying, isSubPlaying]);
 
   // ===== Audiobook (Narou / Kakuyomu) Handlers & TTS Engine =====
   const handleSaveBook = useCallback((work: NovelWork) => {
@@ -3204,6 +3269,18 @@ export default function App() {
             isMuted={isMuted}
             repeatMode={repeatMode}
             onTimeUpdate={(cur, dur) => {
+              if (
+                pendingMainSeekRef.current &&
+                pendingMainSeekRef.current.youtubeId === currentTrack.youtubeId &&
+                pendingMainSeekRef.current.seconds > 2
+              ) {
+                const targetSec = pendingMainSeekRef.current.seconds;
+                pendingMainSeekRef.current = null;
+                playerRef.current?.seekTo(targetSec);
+                currentTimeRef.current = targetSec;
+                playbackClock.updateMain(targetSec, dur || currentTrack.duration || 0);
+                return;
+              }
               currentTimeRef.current = cur;
               playbackClock.updateMain(cur, dur || currentTrack.duration || 0);
               if (dur > 0 && Math.abs(dur - duration) >= 1) {
@@ -3239,6 +3316,17 @@ export default function App() {
             isMuted={isSubMuted}
             repeatMode="one"
             onTimeUpdate={(cur, dur) => {
+              if (
+                pendingSubSeekRef.current &&
+                pendingSubSeekRef.current.youtubeId === subTrack.youtubeId &&
+                pendingSubSeekRef.current.seconds > 2
+              ) {
+                const targetSec = pendingSubSeekRef.current.seconds;
+                pendingSubSeekRef.current = null;
+                subPlayerRef.current?.seekTo(targetSec);
+                playbackClock.updateSub(targetSec, dur || subTrack.duration || 0);
+                return;
+              }
               playbackClock.updateSub(cur, dur || subTrack.duration || 0);
             }}
             onTrackEnded={() => {
@@ -3357,6 +3445,7 @@ export default function App() {
           isSubMuted={isSubMuted}
           onSelectSubTrack={handleSelectSubTrack}
           onClearSubTrack={handleClearSubTrack}
+          onSwapMainAndSub={handleSwapMainAndSub}
           onToggleSubPlay={() => setIsSubPlaying((prev) => !prev)}
           onSubVolumeChange={(v) => setSubVolume(v)}
           onToggleSubMute={() => setIsSubMuted((prev) => !prev)}

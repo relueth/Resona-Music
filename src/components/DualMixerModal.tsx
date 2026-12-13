@@ -11,6 +11,7 @@ import {
   Layers,
   Trash2,
   Sliders,
+  ArrowUpDown,
 } from 'lucide-react';
 import { Track } from '../types/music';
 import { NovelWork, NovelChapterContent } from '../types/novel';
@@ -36,6 +37,7 @@ interface DualMixerModalProps {
   isSubMuted: boolean;
   onSelectSubTrack: (track: Track) => void;
   onClearSubTrack: () => void;
+  onSwapMainAndSub: () => void;
   onToggleSubPlay: () => void;
   onSubVolumeChange: (v: number) => void;
   onToggleSubMute: () => void;
@@ -71,6 +73,7 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
   isSubMuted,
   onSelectSubTrack,
   onClearSubTrack,
+  onSwapMainAndSub,
   onToggleSubPlay,
   onSubVolumeChange,
   onToggleSubMute,
@@ -252,6 +255,26 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
             </div>
           </div>
 
+          {/* Swap Main (Deck A) <-> Sub (Deck B) Control */}
+          {(mainTrack || subTrack) && (
+            <div className="flex justify-center -my-1.5 relative z-10">
+              <button
+                onClick={onSwapMainAndSub}
+                className="px-4 py-1.5 rounded-full bg-[#2a2a2a] hover:bg-[#383838] active:scale-95 border border-white/15 shadow-lg text-xs font-semibold text-white flex items-center gap-2 transition-all cursor-pointer"
+                title="メイン曲(Deck A)と同時再生トラック(Deck B)を入れ替え"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-amber-400" />
+                <span>
+                  {mainTrack && subTrack
+                    ? 'メインとサブを入れ替え'
+                    : subTrack
+                      ? 'Deck B をメイン曲にする'
+                      : 'メイン曲を Deck B へ移動'}
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* DECK B: Secondary Music (Simultaneous Track) */}
           <div className="p-4 rounded-xl bg-[#212121] border border-white/[0.08] space-y-3">
             <div className="flex items-center justify-between">
@@ -266,13 +289,24 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
                   </span>
                 )}
                 {subTrack && (
-                  <button
-                    onClick={onClearSubTrack}
-                    className="text-neutral-400 hover:text-red-400 cursor-pointer"
-                    title="Deck Bを解除"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <>
+                    <button
+                      onClick={onSwapMainAndSub}
+                      className="text-neutral-300 hover:text-amber-300 cursor-pointer"
+                      title="メインと入れ替え"
+                      aria-label="メインと入れ替え"
+                    >
+                      <ArrowUpDown className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={onClearSubTrack}
+                      className="text-neutral-400 hover:text-red-400 cursor-pointer"
+                      title="Deck Bを解除"
+                      aria-label="Deck Bを解除"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
                 )}
               </div>
             </div>
