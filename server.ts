@@ -230,7 +230,12 @@ async function startServer() {
   app.get('/api/novel/search', async (req, res) => {
     try {
       const q = ((req.query.q as string) || '').trim();
-      const source = ((req.query.source as string) || 'all') as 'all' | 'narou' | 'kakuyomu';
+      const source = ((req.query.source as string) || 'all') as
+        | 'all'
+        | 'narou'
+        | 'kakuyomu'
+        | 'alphapolis'
+        | 'estar';
       const results = await searchNovelsServer(q, source);
       return res.json({ results });
     } catch (err: any) {

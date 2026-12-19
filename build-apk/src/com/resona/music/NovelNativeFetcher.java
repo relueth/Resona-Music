@@ -2,13 +2,17 @@ package com.resona.music;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +38,10 @@ public class NovelNativeFetcher {
     }
 
     private static String httpGet(String urlStr) throws Exception {
+        return httpGetWithCookies(urlStr, null);
+    }
+
+    private static String httpGetWithCookies(String urlStr, List<String> outCookies) throws Exception {
         URL url = new URL(urlStr);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestProperty("User-Agent", USER_AGENT);
@@ -41,6 +49,16 @@ public class NovelNativeFetcher {
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(8000);
         conn.setInstanceFollowRedirects(true);
+        if (outCookies != null) {
+            Map<String, List<String>> hdrs = conn.getHeaderFields();
+            if (hdrs != null) {
+                for (Map.Entry<String, List<String>> e : hdrs.entrySet()) {
+                    if (e.getKey() != null && "set-cookie".equalsIgnoreCase(e.getKey()) && e.getValue() != null) {
+                        outCookies.addAll(e.getValue());
+                    }
+                }
+            }
+        }
         BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
         StringBuilder sb = new StringBuilder();
         String line;
@@ -50,6 +68,122 @@ public class NovelNativeFetcher {
         reader.close();
         conn.disconnect();
         return sb.toString();
+    }
+
+    private static String httpPostForm(String urlStr, String formBody, String cookieHeader, String xsrfToken, String referer) throws Exception {
+        URL url = new URL(urlStr);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("Accept-Language", "ja,en-US;q=0.9");
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        conn.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+        conn.setRequestProperty("Origin", "https://www.alphapolis.co.jp");
+        if (referer != null && !referer.isEmpty()) conn.setRequestProperty("Referer", referer);
+        if (cookieHeader != null && !cookieHeader.isEmpty()) conn.setRequestProperty("Cookie", cookieHeader);
+        if (xsrfToken != null && !xsrfToken.isEmpty()) conn.setRequestProperty("X-XSRF-TOKEN", xsrfToken);
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(8000);
+        byte[] bytes = formBody.getBytes("UTF-8");
+        OutputStream os = conn.getOutputStream();
+        os.write(bytes);
+        os.flush();
+        os.close();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) {
+            sb.append(line).append('\n');
+        }
+        reader.close();
+        conn.disconnect();
+        return sb.toString();
+    }
+
+    private static JSONArray extractPlainParagraphs(String rawText) {
+        JSONArray arr = new JSONArray();
+        if (rawText == null || rawText.isEmpty()) return arr;
+        String cleaned = rawText
+            .replaceAll("!\\[[^\\]]*\\]\\([^)]+\\)", "")
+            .replaceAll("(?is)<rp>.*?</rp>", "")
+            .replaceAll("(?is)<rt>.*?</rt>", "")
+            .replaceAll("(?i)<br\\s*/?>", "\n")
+            .replaceAll("(?s)<[^>]+>", "");
+        cleaned = decodeEntities(cleaned);
+        for (String part : cleaned.split("\\r?\\n")) {
+            String line = part.replace('\u3000', ' ').trim();
+            if (!line.isEmpty()) {
+                arr.put(line);
+            }
+        }
+        return arr;
+    }
+
+    private static Object resolveNuxtIdx(JSONArray arr, int idx, Map<Integer, Object> memo) {
+        if (memo.containsKey(idx)) return memo.get(idx);
+        if (idx < 0 || idx >= arr.length()) return null;
+        Object raw = arr.opt(idx);
+        if (raw instanceof JSONArray) {
+            JSONArray rArr = (JSONArray) raw;
+            if (rArr.length() == 2 && rArr.opt(0) instanceof String && rArr.opt(1) instanceof Integer) {
+                String tag = rArr.optString(0, "");
+                if (tag.startsWith("Model")
+                    || "ShallowReactive".equals(tag)
+                    || "Reactive".equals(tag)
+                    || "Ref".equals(tag)
+                    || "EmptyRef".equals(tag)) {
+                    Object val = resolveNuxtIdx(arr, rArr.optInt(1), memo);
+                    memo.put(idx, val);
+                    return val;
+                }
+            }
+            JSONArray out = new JSONArray();
+            memo.put(idx, out);
+            for (int i = 0; i < rArr.length(); i++) {
+                Object item = rArr.opt(i);
+                if (item instanceof Integer) {
+                    out.put(resolveNuxtIdx(arr, ((Integer) item).intValue(), memo));
+                } else {
+                    out.put(item);
+                }
+            }
+            return out;
+        }
+        if (raw instanceof JSONObject) {
+            JSONObject rObj = (JSONObject) raw;
+            JSONObject out = new JSONObject();
+            memo.put(idx, out);
+            Iterator<String> it = rObj.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                Object v = rObj.opt(k);
+                try {
+                    if (v instanceof Integer) {
+                        out.put(k, resolveNuxtIdx(arr, ((Integer) v).intValue(), memo));
+                    } else {
+                        out.put(k, v);
+                    }
+                } catch (Exception ignored) {}
+            }
+            return out;
+        }
+        memo.put(idx, raw);
+        return raw;
+    }
+
+    private static JSONObject parseNuxtDevalueData(String html) {
+        try {
+            Matcher m = Pattern.compile("(?is)<script[^>]*id=\"__NUXT_DATA__\"[^>]*>(.*?)</script>").matcher(html);
+            if (!m.find()) return null;
+            JSONArray arr = new JSONArray(m.group(1));
+            if (arr.length() == 0) return null;
+            Object root = resolveNuxtIdx(arr, 0, new HashMap<Integer, Object>());
+            if (root instanceof JSONObject) {
+                return ((JSONObject) root).optJSONObject("data");
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private static String stripTagsAndRuby(String html) {
@@ -193,6 +327,117 @@ public class NovelNativeFetcher {
                                 results.put(obj);
                                 count++;
                             }
+                        }
+                    }
+                }
+            } catch (Exception e) {}
+        }
+
+        if ("alphapolis".equals(src)) {
+            try {
+                String url = q.isEmpty()
+                    ? "https://www.alphapolis.co.jp/novel/ranking/annual"
+                    : "https://www.alphapolis.co.jp/novel/index?word=" + URLEncoder.encode(q, "UTF-8");
+                String html = httpGet(url);
+                Set<String> seen = new HashSet<String>();
+                String[] cards = html.split("class=\"c-content__main\"");
+                for (int i = 1; i < cards.length && results.length() < 16; i++) {
+                    String card = cards[i];
+                    Matcher lm = Pattern.compile("href=\"(?:https://www\\.alphapolis\\.co\\.jp)?(/novel/(\\d+)/(\\d+))\"", Pattern.CASE_INSENSITIVE).matcher(card);
+                    if (!lm.find()) continue;
+                    String authorId = lm.group(2);
+                    String novelId = lm.group(3);
+                    String workKey = authorId + "/" + novelId;
+                    if (seen.contains(workKey)) continue;
+                    seen.add(workKey);
+
+                    String title = "";
+                    Matcher tm = Pattern.compile("(?is)<h2[^>]*class=\"[^\"]*c-content__title[^\"]*\"[^>]*>.*?<a[^>]*>(.*?)</a>").matcher(card);
+                    if (tm.find()) {
+                        title = stripTagsAndRuby(tm.group(1));
+                    } else {
+                        Matcher im = Pattern.compile("(?i)<img[^>]*alt=\"([^\"]+)\"").matcher(card);
+                        if (im.find()) title = stripTagsAndRuby(im.group(1));
+                    }
+                    if (title.isEmpty()) continue;
+
+                    String author = "アルファポリス作家";
+                    Matcher am = Pattern.compile("(?is)/author/detail/\\d+[^>]*>(.*?)</a>").matcher(card);
+                    if (am.find()) {
+                        String a = stripTagsAndRuby(am.group(1));
+                        if (!a.isEmpty()) author = a;
+                    }
+
+                    String synopsis = "";
+                    Matcher sm = Pattern.compile("(?is)class=\"[^\"]*c-content__abstract[^\"]*\"[^>]*>(.*?)</div>").matcher(card);
+                    if (sm.find()) synopsis = stripTagsAndRuby(sm.group(1));
+
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", "alphapolis-" + authorId + "-" + novelId);
+                    obj.put("source", "alphapolis");
+                    obj.put("workId", workKey);
+                    obj.put("title", title);
+                    obj.put("author", author);
+                    obj.put("synopsis", synopsis);
+                    obj.put("url", "https://www.alphapolis.co.jp/novel/" + workKey);
+                    obj.put("coverGradient", pickGradient("alphapolis-" + workKey));
+                    obj.put("totalChapters", 1);
+                    obj.put("chapters", new JSONArray());
+                    results.put(obj);
+                }
+            } catch (Exception e) {}
+        }
+
+        if ("estar".equals(src)) {
+            try {
+                String url = q.isEmpty()
+                    ? "https://estar.jp/novels/ranking"
+                    : "https://estar.jp/novels?keyword=" + URLEncoder.encode(q, "UTF-8");
+                String html = httpGet(url);
+                JSONObject data = parseNuxtDevalueData(html);
+                if (data != null) {
+                    JSONArray nodes = null;
+                    JSONObject sec = data.optJSONObject("novels");
+                    if (sec != null && sec.optJSONObject("novels") != null) {
+                        nodes = sec.optJSONObject("novels").optJSONArray("nodes");
+                    }
+                    if (nodes == null) {
+                        JSONObject rsec = data.optJSONObject("novels_ranking");
+                        if (rsec != null && rsec.optJSONObject("novels") != null) {
+                            nodes = rsec.optJSONObject("novels").optJSONArray("nodes");
+                        }
+                    }
+                    if (nodes != null) {
+                        Set<String> seen = new HashSet<String>();
+                        for (int i = 0; i < nodes.length() && results.length() < 16; i++) {
+                            JSONObject n = nodes.optJSONObject(i);
+                            if (n == null) continue;
+                            String workId = n.optString("workId", "");
+                            String title = n.optString("title", "").trim();
+                            if (workId.isEmpty() || title.isEmpty() || seen.contains(workId)) continue;
+                            seen.add(workId);
+                            String author = "エブリスタ作家";
+                            JSONObject uObj = n.optJSONObject("user");
+                            if (uObj != null && !uObj.optString("nickname", "").isEmpty()) {
+                                author = uObj.optString("nickname");
+                            }
+                            String synopsis = n.optString("description", n.optString("catchphrase", "")).trim();
+                            int epCount = n.optInt("episodeCount", 0);
+                            int pageCount = n.optInt("publishedPageCount", 1);
+                            int totalChapters = epCount > 0 ? epCount : Math.max(1, (int) Math.ceil(pageCount / 10.0));
+
+                            JSONObject obj = new JSONObject();
+                            obj.put("id", "estar-" + workId);
+                            obj.put("source", "estar");
+                            obj.put("workId", workId);
+                            obj.put("title", title);
+                            obj.put("author", author);
+                            obj.put("synopsis", synopsis);
+                            obj.put("url", "https://estar.jp/novels/" + workId);
+                            obj.put("coverGradient", pickGradient("estar-" + workId));
+                            obj.put("totalChapters", totalChapters);
+                            obj.put("chapters", new JSONArray());
+                            results.put(obj);
                         }
                     }
                 }
@@ -378,6 +623,173 @@ public class NovelNativeFetcher {
                     return out.toString();
                 }
             }
+
+            Matcher alphaM = Pattern.compile("alphapolis\\.co\\.jp/novel/(\\d+)/(\\d+)", Pattern.CASE_INSENSITIVE).matcher(clean);
+            if (alphaM.find()) {
+                String authorId = alphaM.group(1);
+                String novelId = alphaM.group(2);
+                String workKey = authorId + "/" + novelId;
+                String workUrl = "https://www.alphapolis.co.jp/novel/" + workKey;
+                String html = httpGet(workUrl);
+                Matcher cdm = Pattern.compile("(?is)<script[^>]*id=\"app-cover-data\"[^>]*>(.*?)</script>").matcher(html);
+                if (cdm.find()) {
+                    JSONObject coverData = new JSONObject(cdm.group(1));
+                    JSONObject content = coverData.optJSONObject("content");
+                    if (content == null) content = new JSONObject();
+                    String title = content.optString("title", "アルファポリス作品 (" + novelId + ")").trim();
+
+                    String author = "";
+                    JSONObject uObj = content.optJSONObject("user");
+                    if (uObj != null) author = uObj.optString("name", "").trim();
+                    if (author.isEmpty()) {
+                        Matcher am = Pattern.compile("(?is)class=\"[^\"]*p-content-info__author[^\"]*\"[^>]*>(.*?)</a>").matcher(html);
+                        if (am.find()) author = stripTagsAndRuby(am.group(1));
+                    }
+                    if (author.isEmpty()) author = "アルファポリス作家";
+
+                    String synopsis = "";
+                    Matcher sm = Pattern.compile("(?is)<div[^>]*class=\"[^\"]*p-content-info__abstract[^\"]*\"[^>]*>(.*?)</div>").matcher(html);
+                    if (sm.find()) synopsis = stripTagsAndRuby(sm.group(1));
+
+                    JSONArray chapters = new JSONArray();
+                    Set<String> seenEp = new HashSet<String>();
+                    JSONArray groups = coverData.optJSONArray("chapterEpisodes");
+                    if (groups != null) {
+                        for (int g = 0; g < groups.length(); g++) {
+                            JSONObject grp = groups.optJSONObject(g);
+                            if (grp == null || grp.optBoolean("isRental", false)) continue;
+                            JSONArray eps = grp.optJSONArray("episodes");
+                            if (eps == null) continue;
+                            for (int e = 0; e < eps.length(); e++) {
+                                JSONObject ep = eps.optJSONObject(e);
+                                if (ep == null || !ep.optBoolean("isPublic", true)) continue;
+                                String epUrl = ep.optString("url", "");
+                                if (epUrl.isEmpty()) continue;
+                                if (!epUrl.startsWith("http")) epUrl = "https://www.alphapolis.co.jp" + epUrl;
+                                if (seenEp.contains(epUrl)) continue;
+                                seenEp.add(epUrl);
+                                int idx = chapters.length();
+                                JSONObject ch = new JSONObject();
+                                ch.put("index", idx);
+                                ch.put("numberLabel", "第" + (idx + 1) + "話");
+                                ch.put("title", ep.optString("mainTitle", ep.optString("title", "第" + (idx + 1) + "話")).trim());
+                                ch.put("url", epUrl);
+                                chapters.put(ch);
+                            }
+                        }
+                    }
+                    if (chapters.length() == 0) {
+                        return "{\"error\":\"無料公開されているエピソードが見つかりませんでした\"}";
+                    }
+
+                    JSONObject work = new JSONObject();
+                    work.put("id", "alphapolis-" + authorId + "-" + novelId);
+                    work.put("source", "alphapolis");
+                    work.put("workId", workKey);
+                    work.put("title", title);
+                    work.put("author", author);
+                    work.put("synopsis", synopsis);
+                    work.put("url", workUrl);
+                    work.put("coverGradient", pickGradient("alphapolis-" + workKey));
+                    work.put("totalChapters", chapters.length());
+                    work.put("totalPages", 1);
+                    work.put("currentPage", 1);
+                    work.put("chapters", chapters);
+
+                    JSONObject out = new JSONObject();
+                    out.put("work", work);
+                    return out.toString();
+                }
+            }
+
+            Matcher estarM = Pattern.compile("estar\\.jp/novels/(\\d+)", Pattern.CASE_INSENSITIVE).matcher(clean);
+            if (estarM.find()) {
+                String workId = estarM.group(1);
+                String workUrl = "https://estar.jp/novels/" + workId;
+                String workHtml = httpGet(workUrl);
+                JSONObject workData = parseNuxtDevalueData(workHtml);
+                JSONObject workNovel = null;
+                if (workData != null) {
+                    JSONObject sec = workData.optJSONObject("novel_" + workId);
+                    if (sec != null) workNovel = sec.optJSONObject("novel");
+                }
+                if (workNovel == null) workNovel = new JSONObject();
+
+                String title = workNovel.optString("title", "エブリスタ作品 (" + workId + ")").trim();
+                String author = "エブリスタ作家";
+                JSONObject uObj = workNovel.optJSONObject("user");
+                if (uObj != null && !uObj.optString("nickname", "").isEmpty()) {
+                    author = uObj.optString("nickname");
+                }
+                String synopsis = workNovel.optString("description", workNovel.optString("catchphrase", "")).trim();
+                int totalPageCount = Math.max(1, workNovel.optInt("publishedPageCount", 1));
+
+                JSONArray epNodes = null;
+                try {
+                    String epHtml = httpGet(workUrl + "/episodes");
+                    JSONObject epData = parseNuxtDevalueData(epHtml);
+                    if (epData != null) {
+                        JSONObject esec = epData.optJSONObject("novel_episode_" + workId);
+                        if (esec != null && esec.optJSONObject("novel") != null && esec.optJSONObject("novel").optJSONObject("episodes") != null) {
+                            epNodes = esec.optJSONObject("novel").optJSONObject("episodes").optJSONArray("nodes");
+                        }
+                    }
+                } catch (Exception ignored) {}
+                if (epNodes == null || epNodes.length() == 0) {
+                    if (workNovel.optJSONObject("episodes") != null) {
+                        epNodes = workNovel.optJSONObject("episodes").optJSONArray("nodes");
+                    }
+                }
+
+                JSONArray chapters = new JSONArray();
+                if (epNodes != null && epNodes.length() > 0) {
+                    for (int i = 0; i < epNodes.length(); i++) {
+                        JSONObject ep = epNodes.optJSONObject(i);
+                        if (ep == null || ep.optBoolean("payRequired", false)) continue;
+                        int pageNo = Math.max(1, ep.optInt("pageNo", 1));
+                        int epNo = ep.optInt("episodeNo", chapters.length() + 1);
+                        int idx = chapters.length();
+                        JSONObject ch = new JSONObject();
+                        ch.put("index", idx);
+                        ch.put("numberLabel", "第" + (idx + 1) + "話");
+                        String epTitle = ep.optString("title", "").trim();
+                        ch.put("title", epTitle.isEmpty() ? ("第" + (idx + 1) + "話") : epTitle);
+                        ch.put("url", "https://estar.jp/novels/" + workId + "/viewer?page=" + pageNo + "&ep=" + epNo);
+                        chapters.put(ch);
+                    }
+                }
+                if (chapters.length() == 0) {
+                    int maxP = Math.min(totalPageCount, 500);
+                    for (int p = 1; p <= maxP; p += 10) {
+                        int endP = Math.min(totalPageCount, p + 9);
+                        int idx = chapters.length();
+                        JSONObject ch = new JSONObject();
+                        ch.put("index", idx);
+                        ch.put("numberLabel", "P." + p + "-" + endP);
+                        ch.put("title", p + "〜" + endP + "ページ");
+                        ch.put("url", "https://estar.jp/novels/" + workId + "/viewer?page=" + p);
+                        chapters.put(ch);
+                    }
+                }
+
+                JSONObject work = new JSONObject();
+                work.put("id", "estar-" + workId);
+                work.put("source", "estar");
+                work.put("workId", workId);
+                work.put("title", title);
+                work.put("author", author);
+                work.put("synopsis", synopsis);
+                work.put("url", workUrl);
+                work.put("coverGradient", pickGradient("estar-" + workId));
+                work.put("totalChapters", chapters.length());
+                work.put("totalPages", 1);
+                work.put("currentPage", 1);
+                work.put("chapters", chapters);
+
+                JSONObject out = new JSONObject();
+                out.put("work", work);
+                return out.toString();
+            }
         } catch (Exception e) {}
         return "{\"error\":\"小説の読み込みに失敗しました\"}";
     }
@@ -385,6 +797,142 @@ public class NovelNativeFetcher {
     public static String fetchChapter(String chapterUrl) {
         try {
             String clean = chapterUrl != null ? chapterUrl.trim() : "";
+
+            Matcher alphaEpM = Pattern.compile("alphapolis\\.co\\.jp/novel/(\\d+)/(\\d+)/episode/(\\d+)", Pattern.CASE_INSENSITIVE).matcher(clean);
+            if (alphaEpM.find()) {
+                String workKey = alphaEpM.group(1) + "/" + alphaEpM.group(2);
+                List<String> setCookies = new ArrayList<String>();
+                String html = httpGetWithCookies(clean, setCookies);
+
+                String title = "エピソード";
+                Matcher tm = Pattern.compile("(?is)<h2[^>]*class=\"[^\"]*episode-title[^\"]*\"[^>]*>(.*?)</h2>").matcher(html);
+                if (tm.find()) {
+                    title = stripTagsAndRuby(tm.group(1));
+                }
+
+                String bodyHtml = "";
+                Matcher tokM = Pattern.compile("['\"]episode['\"]\\s*:\\s*(\\d+)\\s*,\\s*['\"]token['\"]\\s*:\\s*['\"]([a-f0-9]+)['\"]", Pattern.CASE_INSENSITIVE).matcher(html);
+                if (tokM.find()) {
+                    StringBuilder cookieSb = new StringBuilder();
+                    String xsrf = "";
+                    for (String sc : setCookies) {
+                        int semi = sc.indexOf(';');
+                        String pair = (semi >= 0 ? sc.substring(0, semi) : sc).trim();
+                        if (pair.isEmpty()) continue;
+                        if (cookieSb.length() > 0) cookieSb.append("; ");
+                        cookieSb.append(pair);
+                        if (pair.startsWith("XSRF-TOKEN=")) {
+                            try {
+                                xsrf = URLDecoder.decode(pair.substring("XSRF-TOKEN=".length()), "UTF-8");
+                            } catch (Exception ignored) {
+                                xsrf = pair.substring("XSRF-TOKEN=".length());
+                            }
+                        }
+                    }
+                    String form = "episode=" + URLEncoder.encode(tokM.group(1), "UTF-8")
+                        + "&token=" + URLEncoder.encode(tokM.group(2), "UTF-8");
+                    bodyHtml = httpPostForm(
+                        "https://www.alphapolis.co.jp/novel/episode_body",
+                        form,
+                        cookieSb.toString(),
+                        xsrf,
+                        clean
+                    );
+                }
+                if (bodyHtml.isEmpty()) {
+                    Matcher bm = Pattern.compile("(?is)<div[^>]*id=\"novelBody\"[^>]*>(.*?)</div>").matcher(html);
+                    if (bm.find()) bodyHtml = bm.group(1);
+                }
+
+                JSONObject ch = new JSONObject();
+                ch.put("workId", workKey);
+                ch.put("source", "alphapolis");
+                ch.put("chapterIdx", 0);
+                ch.put("title", title);
+                ch.put("paragraphs", extractParagraphs(bodyHtml));
+                ch.put("url", clean);
+
+                JSONObject out = new JSONObject();
+                out.put("chapter", ch);
+                return out.toString();
+            }
+
+            Matcher estarVM = Pattern.compile("estar\\.jp/novels/(\\d+)/viewer", Pattern.CASE_INSENSITIVE).matcher(clean);
+            if (estarVM.find()) {
+                String workId = estarVM.group(1);
+                int startPage = 1;
+                int targetEp = -1;
+                Matcher pm = Pattern.compile("[?&]page=(\\d+)").matcher(clean);
+                if (pm.find()) startPage = Math.max(1, Integer.parseInt(pm.group(1)));
+                Matcher em = Pattern.compile("[?&]ep=(\\d+)").matcher(clean);
+                if (em.find()) targetEp = Integer.parseInt(em.group(1));
+
+                JSONArray paragraphs = new JSONArray();
+                Set<Integer> seenPages = new HashSet<Integer>();
+                String title = "ページ " + startPage;
+                int curStart = startPage;
+                int collectedPages = 0;
+
+                for (int win = 0; win < 3; win++) {
+                    String html = httpGet("https://estar.jp/novels/" + workId + "/viewer?page=" + curStart);
+                    JSONObject data = parseNuxtDevalueData(html);
+                    JSONArray nodes = null;
+                    if (data != null && data.optJSONObject("novel_viewer") != null
+                        && data.optJSONObject("novel_viewer").optJSONObject("novel") != null
+                        && data.optJSONObject("novel_viewer").optJSONObject("novel").optJSONObject("pages") != null) {
+                        nodes = data.optJSONObject("novel_viewer").optJSONObject("novel").optJSONObject("pages").optJSONArray("nodes");
+                    }
+                    if (nodes == null || nodes.length() == 0) break;
+
+                    boolean reachedEnd = false;
+                    int maxPage = curStart;
+                    for (int i = 0; i < nodes.length(); i++) {
+                        JSONObject p = nodes.optJSONObject(i);
+                        if (p == null) continue;
+                        int pNo = p.optInt("pageNo", 0);
+                        if (pNo > maxPage) maxPage = pNo;
+                        if (pNo < startPage || seenPages.contains(pNo)) continue;
+                        if (targetEp > 0) {
+                            int pEp = p.optInt("episodeNo", 0);
+                            if (pEp > targetEp) {
+                                reachedEnd = true;
+                                break;
+                            }
+                            if (pEp != targetEp) continue;
+                        } else if (collectedPages >= 10) {
+                            reachedEnd = true;
+                            break;
+                        }
+                        seenPages.add(pNo);
+                        collectedPages++;
+                        String pTitle = p.optString("title", "").trim();
+                        if (!pTitle.isEmpty() && title.equals("ページ " + startPage)) {
+                            title = pTitle;
+                        }
+                        String rawBody = p.optString("body", "");
+                        if (rawBody.isEmpty()) rawBody = p.optString("bodyParsed", "");
+                        JSONArray lines = extractPlainParagraphs(rawBody);
+                        for (int j = 0; j < lines.length(); j++) {
+                            paragraphs.put(lines.optString(j));
+                        }
+                    }
+                    if (reachedEnd || targetEp <= 0 || maxPage <= curStart) break;
+                    curStart = maxPage + 1;
+                }
+
+                JSONObject ch = new JSONObject();
+                ch.put("workId", workId);
+                ch.put("source", "estar");
+                ch.put("chapterIdx", 0);
+                ch.put("title", title);
+                ch.put("paragraphs", paragraphs);
+                ch.put("url", clean);
+
+                JSONObject out = new JSONObject();
+                out.put("chapter", ch);
+                return out.toString();
+            }
+
             String html = httpGet(clean);
 
             Matcher narouM = Pattern.compile("ncode\\.syosetu\\.com/(n[a-z0-9]+)(?:/(\\d+))?", Pattern.CASE_INSENSITIVE).matcher(clean);

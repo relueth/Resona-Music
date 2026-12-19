@@ -4,9 +4,11 @@ import { getCachedChapter, saveCachedChapter } from './novelOfflineCache';
 const workCache = new Map<string, NovelWork>();
 const chapterCache = new Map<string, NovelChapterContent>();
 
+export type NovelSearchSource = 'all' | 'narou' | 'kakuyomu' | 'alphapolis' | 'estar';
+
 export async function searchNovels(
   query: string,
-  source: 'all' | 'narou' | 'kakuyomu' = 'all'
+  source: NovelSearchSource = 'all'
 ): Promise<NovelWork[]> {
   const res = await fetch(
     `/api/novel/search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`,

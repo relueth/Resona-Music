@@ -1,4 +1,4 @@
-export type NovelSource = 'narou' | 'kakuyomu' | 'custom';
+export type NovelSource = 'narou' | 'kakuyomu' | 'alphapolis' | 'estar' | 'custom';
 
 export interface NovelChapterSummary {
   index: number;

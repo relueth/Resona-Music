@@ -111,7 +111,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
   onMainVolumeChange,
   onOpenMixer,
 }) => {
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'narou' | 'kakuyomu'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'narou' | 'kakuyomu' | 'alphapolis' | 'estar'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [searchResults, setSearchResults] = useState<NovelWork[]>([]);
@@ -218,6 +218,8 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
       // If pasted URL was directly a chapter URL, start reading that chapter right away
       const isNarouEp = /ncode\.syosetu\.com\/n[a-z0-9]+\/(\d+)/i.exec(trimmed);
       const isKakuEp = /kakuyomu\.jp\/works\/\d+\/episodes\/(\d+)/i.exec(trimmed);
+      const isAlphaEp = /alphapolis\.co\.jp\/novel\/\d+\/\d+\/episode\/(\d+)/i.exec(trimmed);
+      const isEstarViewer = /estar\.jp\/novels\/\d+\/viewer/i.exec(trimmed);
       if (isNarouEp) {
         const idx = Math.max(0, Number(isNarouEp[1]) - 1);
         onSaveBook(work);
@@ -225,6 +227,19 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
         onOpenPlayer();
       } else if (isKakuEp) {
         const epIdx = work.chapters.findIndex((c) => c.url.includes(isKakuEp[1]));
+        onSaveBook(work);
+        onStartChapter(work, epIdx >= 0 ? epIdx : 0, 0, true);
+        onOpenPlayer();
+      } else if (isAlphaEp) {
+        const epIdx = work.chapters.findIndex((c) => c.url.includes(`/episode/${isAlphaEp[1]}`));
+        onSaveBook(work);
+        onStartChapter(work, epIdx >= 0 ? epIdx : 0, 0, true);
+        onOpenPlayer();
+      } else if (isEstarViewer) {
+        const pageM = /[?&]page=(\d+)/.exec(trimmed);
+        const epIdx = pageM
+          ? work.chapters.findIndex((c) => c.url.includes(`page=${pageM[1]}`))
+          : 0;
         onSaveBook(work);
         onStartChapter(work, epIdx >= 0 ? epIdx : 0, 0, true);
         onOpenPlayer();
@@ -267,7 +282,16 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
 
   const isInBookshelf = (workId: string) => bookshelf.some((b) => b.id === workId);
 
-  const sourceLabel = (s: string) => (s === 'narou' ? '小説家になろう' : s === 'kakuyomu' ? 'カクヨム' : 'テキスト');
+  const sourceLabel = (s: string) =>
+    s === 'narou'
+      ? '小説家になろう'
+      : s === 'kakuyomu'
+        ? 'カクヨム'
+        : s === 'alphapolis'
+          ? 'アルファポリス'
+          : s === 'estar'
+            ? 'エブリスタ'
+            : 'テキスト';
 
   return (
     <div className="space-y-8">
@@ -344,22 +368,24 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Search Novels */}
         <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
               <Search className="w-4 h-4 text-amber-400" />
-              作品を検索（なろう / カクヨム）
+              作品を検索
             </span>
             <div className="flex gap-1">
               {[
-                { id: 'all' as const, label: '両方' },
-                { id: 'narou' as const, label: 'なろう' },
-                { id: 'kakuyomu' as const, label: 'カクヨム' },
+                { id: 'all' as const, label: '両方', title: '小説家になろう・カクヨムをまとめて検索' },
+                { id: 'narou' as const, label: 'なろう', title: '小説家になろうを検索' },
+                { id: 'kakuyomu' as const, label: 'カクヨム', title: 'カクヨムを検索' },
               ].map((s) => (
                 <button
                   key={s.id}
+                  type="button"
+                  title={s.title}
                   onClick={() => setSourceFilter(s.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                    sourceFilter === s.id ? 'bg-white text-black' : 'bg-white/[0.08] text-neutral-300'
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                    sourceFilter === s.id ? 'bg-white text-black' : 'bg-white/[0.08] text-neutral-300 hover:bg-white/[0.14]'
                   }`}
                 >
                   {s.label}
@@ -368,12 +394,42 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
             </div>
           </div>
 
+          {/* Other Novel Sites Selector (AlphaPolis / Everystar) */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] font-semibold text-neutral-400 mr-1">
+              その他の小説サイト:
+            </span>
+            {[
+              { id: 'alphapolis' as const, label: 'アルファポリス' },
+              { id: 'estar' as const, label: 'エブリスタ' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSourceFilter(s.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  sourceFilter === s.id
+                    ? 'bg-amber-400 text-black border-amber-300'
+                    : 'bg-white/[0.05] text-neutral-300 border-white/[0.1] hover:bg-white/[0.12]'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
           <form onSubmit={handleSearch} className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="タイトル・キーワード（空欄で人気ランキング）"
+              placeholder={
+                sourceFilter === 'alphapolis'
+                  ? 'アルファポリスで検索（空欄で年間ランキング）'
+                  : sourceFilter === 'estar'
+                    ? 'エブリスタで検索（空欄で人気ランキング）'
+                    : 'タイトル・キーワード（空欄で人気ランキング）'
+              }
               className="w-full pl-3.5 pr-24 py-2.5 rounded-lg bg-white/[0.07] border border-white/[0.1] text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white/30"
             />
             <button
@@ -397,7 +453,7 @@ export const AudiobookPanel: React.FC<AudiobookPanelProps> = ({
               type="text"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="https://ncode.syosetu.com/n... または kakuyomu.jp/works/..."
+              placeholder="なろう・カクヨム・アルファポリス・エブリスタのURL"
               className="w-full pl-3.5 pr-24 py-2.5 rounded-lg bg-white/[0.07] border border-white/[0.1] text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white/30"
             />
             <button

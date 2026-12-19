@@ -179,7 +179,12 @@ function youtubeApiPlugin(): Plugin {
       try {
         const parsedUrl = new URL(urlStr, 'http://localhost');
         const q = (parsedUrl.searchParams.get('q') || '').trim();
-        const source = (parsedUrl.searchParams.get('source') || 'all') as 'all' | 'narou' | 'kakuyomu';
+        const source = (parsedUrl.searchParams.get('source') || 'all') as
+          | 'all'
+          | 'narou'
+          | 'kakuyomu'
+          | 'alphapolis'
+          | 'estar';
         const results = await searchNovelsServer(q, source);
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
