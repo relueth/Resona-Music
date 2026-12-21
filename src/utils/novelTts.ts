@@ -13,10 +13,9 @@ export interface TtsVoiceOption {
 
 /**
  * Clean web-novel prose for natural Japanese TTS pronunciation:
- * - Converts Narou/Kakuyomu inline ruby (`｜漢字《かんじ》` / `漢字《かんじ》`) to its reading.
+ * - Converts Narou/Kakuyomu/AlphaPolis/Everystar inline ruby (`｜漢字《かんじ》` / `漢字《かんじ》`) to its reading.
  * - Drops purely decorative divider lines (`――――`, `＊＊＊＊`, `＝＝＝＝`, etc.).
- * - Turns long symbol runs (`……`, `――`, `・・・`) into gentle pauses (`、`).
- * - Strips quotation brackets (`「」『』【】（）()《》〈〉`) so TTS never reads "かぎかっこ".
+ * - Prevents Android/Web TTS from reading punctuation/symbols literally ("感嘆符", "疑問符", "三点リーダー", "中黒", "ダッシュ", "かぎかっこ", "おんぷ", etc.).
  */
 export function formatTextForSpeech(raw: string): string {
   if (!raw) return '';
@@ -28,28 +27,53 @@ export function formatTextForSpeech(raw: string): string {
   text = text.replace(/([一-龥々ヶ]{1,12})《([ぁ-んァ-ヶー]{1,24})》/g, '$2');
 
   // 2. Skip purely decorative divider / scene-break lines
-  const strippedCheck = text.replace(/[\s　\-―─━＝=＊*・…\.。、,~～〜☆★◇◆□■△▲▽▼○●◎※†‡\/\\|｜]+/g, '');
+  const strippedCheck = text.replace(
+    /[\s　\-―─━—–＝=＊*・…‥\.。、,!！?？‼⁉⁈⁇~～〜☆★◇◆□■△▲▽▼○●◎※†‡§¶\/／\\＼|｜_＿#＃@＠♪♫♬♩♡♥❤「」『』【】《》〈〉≪≫（）()［］\[\]〔〕｛｝{}<>＜＞“”‘’〝〟"':：;；]+/g,
+    ''
+  );
   if (!strippedCheck) {
     return '';
   }
 
-  // 3. Turn long ellipsis / dash / wave runs into a natural short breath pause
-  text = text.replace(/[―─━\-]{2,}/g, '、');
-  text = text.replace(/[…・\.]{2,}/g, '、');
-  text = text.replace(/[~～〜]{2,}/g, 'ー');
+  // 3. Wave / tilde handling: "1〜5" -> "1から5", kana + "〜" -> "ー", others -> pause
+  text = text.replace(/([0-9０-９])[\s]*[~～〜]+[\s]*([0-9０-９])/g, '$1から$2');
+  text = text.replace(/([ぁ-んァ-ヶー])[~～〜]+/g, '$1ー');
+  text = text.replace(/[~～〜]+/g, '、');
 
-  // 4. Strip decorative symbols and brackets that TTS engines read literally
-  text = text.replace(/[「」『』【】《》〈〉（）()［］\[\]〔〕]/g, ' ');
-  text = text.replace(/[☆★◇◆□■△▲▽▼○●◎※†‡＊*＝=]/g, '');
+  // 4. Turn ellipses, dashes, and repeated dots into natural short pauses (never read as "三点リーダー" / "ダッシュ")
+  text = text.replace(/[…‥]+/g, '、');
+  text = text.replace(/[―─━—–]+/g, '、');
+  text = text.replace(/\.{2,}/g, '、');
+  text = text.replace(/-{2,}/g, '、');
+  // Single hyphen not between numbers/alphanumerics -> pause
+  text = text.replace(/(?<![0-9A-Za-z])-(?![0-9A-Za-z])/g, '、');
 
-  // 5. Collapse excessive exclamation/question marks
-  text = text.replace(/[！!]{2,}/g, '！');
-  text = text.replace(/[？?]{2,}/g, '？');
-  text = text.replace(/[！!][？?]+|[？?][！!]+/g, '！');
+  // 5. Nakaguro ("・"): replace with a gentle space so foreign names ("ダリオ・ヴァルツ") sound natural without saying "なかぐろ"
+  text = text.replace(/・+/g, ' ');
 
-  // 6. Normalize spacing & repeated commas
-  text = text.replace(/、{2,}/g, '、').replace(/\s{2,}/g, ' ').trim();
-  text = text.replace(/^、+|、+$/g, '').trim();
+  // 6. Exclamation & question marks (including Unicode ‼ ⁉ ⁈ ⁇): replace with natural sentence stop "。"
+  // so Android/Web TTS never reads "感嘆符" / "疑問符" / "びっくりマーク"
+  text = text.replace(/[！!‼⁉⁈？?⁇‽]+/g, '。');
+
+  // 7. Colon / semicolon / slash (preserve time like "12:30")
+  text = text.replace(/(?<![0-9]):(?![0-9])/g, '、');
+  text = text.replace(/[：；;／/]/g, '、');
+
+  // 8. Strip brackets, quotes, decorative symbols, arrows, musical notes, hearts, and emojis
+  text = text.replace(/[「」『』【】《》〈〉≪≫（）()［］\[\]〔〕｛｝{}<>＜＞“”‘’〝〟"']/g, ' ');
+  text = text.replace(/[☆★◇◆□■△▲▽▼○●◎※†‡§¶＊*＝=＃#＠@｜|＿_＼\\^＾`´¨♪♫♬♩♡♥❤❥❣→←↑↓⇒⇐⇑⇓⇔↔]/g, '');
+  text = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
+
+  // 9. Collapse repeated or mixed punctuation ("、。" -> "。", "。。" -> "。", "、、" -> "、")
+  text = text.replace(/[、,\s]*。[、。,\s]*/g, '。');
+  text = text.replace(/[、,]{2,}/g, '、');
+  text = text.replace(/\s{2,}/g, ' ').trim();
+  text = text.replace(/^[、。,\s]+/, '').replace(/[、,\s]+$/, '').trim();
+
+  // If only punctuation remains, skip line cleanly
+  if (!text.replace(/[。、\s]/g, '')) {
+    return '';
+  }
 
   return text;
 }
