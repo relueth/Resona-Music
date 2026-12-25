@@ -161,15 +161,21 @@ export default function App() {
     } catch {}
   }, [hideWidgetThumbnail]);
 
-  // Deck B (Sub Audio Engine for Simultaneous Song+Song Playback)
+  // Deck B & Deck C (Sub Audio Engines for up to 3-Song Simultaneous Playback)
   const [subTrack, setSubTrack] = useState<Track | null>(null);
   const [isSubPlaying, setIsSubPlaying] = useState<boolean>(false);
   const [subVolume, setSubVolume] = useState<number>(45);
   const [isSubMuted, setIsSubMuted] = useState<boolean>(false);
+  const [subTrack2, setSubTrack2] = useState<Track | null>(null);
+  const [isSubPlaying2, setIsSubPlaying2] = useState<boolean>(false);
+  const [subVolume2, setSubVolume2] = useState<number>(45);
+  const [isSubMuted2, setIsSubMuted2] = useState<boolean>(false);
   const [isMixerOpen, setIsMixerOpen] = useState<boolean>(false);
   const subPlayerRef = useRef<UnifiedAudioEngineRef>(null);
+  const subPlayer2Ref = useRef<UnifiedAudioEngineRef>(null);
   const pendingMainSeekRef = useRef<{ youtubeId: string; seconds: number } | null>(null);
   const pendingSubSeekRef = useRef<{ youtubeId: string; seconds: number } | null>(null);
+  const pendingSub2SeekRef = useRef<{ youtubeId: string; seconds: number } | null>(null);
 
   // Audiobook (Narou / Kakuyomu Narration State)
   const [bookshelf, setBookshelf] = useState<NovelWork[]>(() => {
@@ -1227,6 +1233,36 @@ export default function App() {
     playbackClock.resetSub(0);
   }, []);
 
+  // ===== Deck C (Simultaneous 3rd Music Track) Handlers =====
+  const handleSelectSubTrack2 = useCallback((track: Track) => {
+    pendingSub2SeekRef.current = null;
+    setSubTrack2(track);
+    setIsSubPlaying2(true);
+    playbackClock.resetSub2(track.duration);
+    showPlaylistToast(`Deck Cで同時再生: ${track.title}`);
+  }, []);
+
+  const handleClearSubTrack2 = useCallback(() => {
+    pendingSub2SeekRef.current = null;
+    setIsSubPlaying2(false);
+    setSubTrack2(null);
+    playbackClock.resetSub2(0);
+  }, []);
+
+  // Smart quick-add from track rows: fills Deck B first, then Deck C, else replaces Deck B
+  const handleAddToSimultaneousDeck = useCallback(
+    (track: Track) => {
+      if (!subTrack) {
+        handleSelectSubTrack(track);
+      } else if (!subTrack2) {
+        handleSelectSubTrack2(track);
+      } else {
+        handleSelectSubTrack(track);
+      }
+    },
+    [subTrack, subTrack2, handleSelectSubTrack, handleSelectSubTrack2]
+  );
+
   // Swap Deck A (Main) and Deck B (Sub) while preserving playback positions
   const handleSwapMainAndSub = useCallback(() => {
     const oldMain = currentTrack;
@@ -1286,6 +1322,66 @@ export default function App() {
       showPlaylistToast(`Deck Bへ移動しました: ${oldMain.title}`);
     }
   }, [currentTrack, subTrack, isPlaying, isSubPlaying]);
+
+  // Swap Deck A (Main) and Deck C (Sub 2) while preserving playback positions
+  const handleSwapMainAndSub2 = useCallback(() => {
+    const oldMain = currentTrack;
+    const oldSub2 = subTrack2;
+    if (!oldMain && !oldSub2) return;
+
+    const oldMainPlaying = isPlaying;
+    const oldSub2Playing = isSubPlaying2;
+    const oldMainPos =
+      oldMain && !oldMain.isLive
+        ? Math.floor(playbackClock.getMainSnapshot().currentTime || currentTimeRef.current || 0)
+        : 0;
+    const oldSub2Pos =
+      oldSub2 && !oldSub2.isLive
+        ? Math.floor(playbackClock.getSub2Snapshot().currentTime || 0)
+        : 0;
+
+    pendingMainSeekRef.current =
+      oldSub2 && oldSub2Pos > 2 ? { youtubeId: oldSub2.youtubeId, seconds: oldSub2Pos } : null;
+    pendingSub2SeekRef.current =
+      oldMain && oldMainPos > 2 ? { youtubeId: oldMain.youtubeId, seconds: oldMainPos } : null;
+
+    setCurrentTrack(oldSub2);
+    setIsPlaying(Boolean(oldSub2 && oldSub2Playing));
+    setSubTrack2(oldMain);
+    setIsSubPlaying2(Boolean(oldMain && oldMainPlaying));
+
+    currentTimeRef.current = oldSub2Pos;
+    setDuration(oldSub2?.duration || 0);
+    playbackClock.resetMain(oldSub2?.duration || 0);
+    if (oldSub2 && oldSub2Pos > 0) {
+      playbackClock.updateMain(oldSub2Pos, oldSub2.duration || 0);
+    }
+    playbackClock.resetSub2(oldMain?.duration || 0);
+    if (oldMain && oldMainPos > 0) {
+      playbackClock.updateSub2(oldMainPos, oldMain.duration || 0);
+    }
+
+    if (oldSub2) {
+      setQueue((prev) => {
+        const idx = prev.findIndex((t) => t.id === oldSub2.id || t.youtubeId === oldSub2.youtubeId);
+        if (idx !== -1) {
+          setCurrentQueueIndex(idx);
+          return prev;
+        }
+        const nextQueue = [oldSub2, ...prev];
+        setCurrentQueueIndex(0);
+        return nextQueue;
+      });
+    }
+
+    if (oldMain && oldSub2) {
+      showPlaylistToast(`メインを「${oldSub2.title}」に入れ替えました`);
+    } else if (oldSub2) {
+      showPlaylistToast(`メイン曲に切り替えました: ${oldSub2.title}`);
+    } else if (oldMain) {
+      showPlaylistToast(`Deck Cへ移動しました: ${oldMain.title}`);
+    }
+  }, [currentTrack, subTrack2, isPlaying, isSubPlaying2]);
 
   // ===== Audiobook (Narou / Kakuyomu) Handlers & TTS Engine =====
   const handleSaveBook = useCallback((work: NovelWork) => {
@@ -1918,11 +2014,11 @@ export default function App() {
           <button
             onClick={(e) => {
               e.stopPropagation();
-              handleSelectSubTrack(track);
+              handleAddToSimultaneousDeck(track);
             }}
             className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-400 hover:text-amber-300 hover:bg-amber-500/15 transition-colors cursor-pointer"
-            title="Deck Bで同時再生"
-            aria-label="Deck Bで同時再生"
+            title={!subTrack ? 'Deck Bで同時再生' : !subTrack2 ? 'Deck Cで同時再生' : 'Deck Bで同時再生'}
+            aria-label="同時再生に追加"
           >
             <Layers className="w-4 h-4" />
           </button>
@@ -2206,14 +2302,14 @@ export default function App() {
             <button
               onClick={() => setIsMixerOpen(true)}
               className={`relative w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer ${
-                (subTrack && isSubPlaying) || isNovelSpeaking
+                (subTrack && isSubPlaying) || (subTrack2 && isSubPlaying2) || isNovelSpeaking
                   ? 'text-amber-300 bg-amber-500/15'
                   : 'text-neutral-200 hover:text-white'
               }`}
-              title="同時再生ミキサー（曲+曲 / 曲+朗読）"
+              title="同時再生ミキサー（最大3曲 / 曲+朗読）"
             >
               <Layers className="w-5 h-5" />
-              {((subTrack && isSubPlaying) || isNovelSpeaking) && (
+              {((subTrack && isSubPlaying) || (subTrack2 && isSubPlaying2) || isNovelSpeaking) && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
               )}
             </button>
@@ -3249,7 +3345,7 @@ export default function App() {
         })}
       </nav>
 
-      {/* Background-resilient Unified Audio Stream Engines (Deck A + Deck B)
+      {/* Background-resilient Unified Audio Stream Engines (Deck A + Deck B + Deck C)
           Size 240x135 + opacity 0.01 ensures YouTube Live HLS decodes audio cleanly on Android WebView
           while pointer-events-none prevents intercepting any taps */}
       <div
@@ -3335,6 +3431,40 @@ export default function App() {
             }}
             onError={() => {
               setIsSubPlaying(false);
+            }}
+          />
+        )}
+        {subTrack2 && (
+          <UnifiedAudioEngine
+            ref={subPlayer2Ref}
+            instanceId="sub2"
+            youtubeId={subTrack2.youtubeId}
+            isLive={Boolean(subTrack2.isLive)}
+            isLiveArchive={Boolean(subTrack2.isLiveArchive || (subTrack2.duration || 0) >= 1800)}
+            isPlaying={isSubPlaying2}
+            volume={subVolume2}
+            isMuted={isSubMuted2}
+            repeatMode="one"
+            onTimeUpdate={(cur, dur) => {
+              if (
+                pendingSub2SeekRef.current &&
+                pendingSub2SeekRef.current.youtubeId === subTrack2.youtubeId &&
+                pendingSub2SeekRef.current.seconds > 2
+              ) {
+                const targetSec = pendingSub2SeekRef.current.seconds;
+                pendingSub2SeekRef.current = null;
+                subPlayer2Ref.current?.seekTo(targetSec);
+                playbackClock.updateSub2(targetSec, dur || subTrack2.duration || 0);
+                return;
+              }
+              playbackClock.updateSub2(cur, dur || subTrack2.duration || 0);
+            }}
+            onTrackEnded={() => {
+              subPlayer2Ref.current?.seekTo(0);
+              subPlayer2Ref.current?.replay();
+            }}
+            onError={() => {
+              setIsSubPlaying2(false);
             }}
           />
         )}
@@ -3449,6 +3579,16 @@ export default function App() {
           onToggleSubPlay={() => setIsSubPlaying((prev) => !prev)}
           onSubVolumeChange={(v) => setSubVolume(v)}
           onToggleSubMute={() => setIsSubMuted((prev) => !prev)}
+          subTrack2={subTrack2}
+          isSubPlaying2={isSubPlaying2}
+          subVolume2={subVolume2}
+          isSubMuted2={isSubMuted2}
+          onSelectSubTrack2={handleSelectSubTrack2}
+          onClearSubTrack2={handleClearSubTrack2}
+          onSwapMainAndSub2={handleSwapMainAndSub2}
+          onToggleSubPlay2={() => setIsSubPlaying2((prev) => !prev)}
+          onSubVolumeChange2={(v) => setSubVolume2(v)}
+          onToggleSubMute2={() => setIsSubMuted2((prev) => !prev)}
           activeNovel={activeNovel}
           activeChapter={activeChapter}
           isNovelSpeaking={isNovelSpeaking}

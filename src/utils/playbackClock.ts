@@ -8,11 +8,14 @@ interface ClockSnapshot {
 class PlaybackClockStore {
   private main: ClockSnapshot = { currentTime: 0, duration: 0 };
   private sub: ClockSnapshot = { currentTime: 0, duration: 0 };
+  private sub2: ClockSnapshot = { currentTime: 0, duration: 0 };
   private mainListeners = new Set<() => void>();
   private subListeners = new Set<() => void>();
+  private sub2Listeners = new Set<() => void>();
 
   getMainSnapshot = (): ClockSnapshot => this.main;
   getSubSnapshot = (): ClockSnapshot => this.sub;
+  getSub2Snapshot = (): ClockSnapshot => this.sub2;
 
   subscribeMain = (listener: () => void): (() => void) => {
     this.mainListeners.add(listener);
@@ -22,6 +25,11 @@ class PlaybackClockStore {
   subscribeSub = (listener: () => void): (() => void) => {
     this.subListeners.add(listener);
     return () => this.subListeners.delete(listener);
+  };
+
+  subscribeSub2 = (listener: () => void): (() => void) => {
+    this.sub2Listeners.add(listener);
+    return () => this.sub2Listeners.delete(listener);
   };
 
   updateMain(currentTime: number, duration: number) {
@@ -65,6 +73,27 @@ class PlaybackClockStore {
     this.sub = { currentTime: 0, duration };
     this.subListeners.forEach((l) => l());
   }
+
+  updateSub2(currentTime: number, duration: number) {
+    const roundedCur = Math.floor(currentTime);
+    const roundedDur = duration > 0 ? Math.floor(duration) : this.sub2.duration;
+    if (
+      roundedCur === Math.floor(this.sub2.currentTime) &&
+      roundedDur === Math.floor(this.sub2.duration)
+    ) {
+      return;
+    }
+    this.sub2 = {
+      currentTime,
+      duration: duration > 0 ? duration : this.sub2.duration,
+    };
+    this.sub2Listeners.forEach((l) => l());
+  }
+
+  resetSub2(duration = 0) {
+    this.sub2 = { currentTime: 0, duration };
+    this.sub2Listeners.forEach((l) => l());
+  }
 }
 
 export const playbackClock = new PlaybackClockStore();
@@ -82,5 +111,13 @@ export function useSubPlaybackClock(): ClockSnapshot {
     playbackClock.subscribeSub,
     playbackClock.getSubSnapshot,
     playbackClock.getSubSnapshot
+  );
+}
+
+export function useSub2PlaybackClock(): ClockSnapshot {
+  return useSyncExternalStore(
+    playbackClock.subscribeSub2,
+    playbackClock.getSub2Snapshot,
+    playbackClock.getSub2Snapshot
   );
 }

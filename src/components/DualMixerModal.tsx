@@ -16,7 +16,7 @@ import {
 import { Track } from '../types/music';
 import { NovelWork, NovelChapterContent } from '../types/novel';
 import { searchYouTube } from '../utils/youtubeSearch';
-import { useSubPlaybackClock } from '../utils/playbackClock';
+import { useSubPlaybackClock, useSub2PlaybackClock } from '../utils/playbackClock';
 import { AnimatedPlayPauseIcon } from './AnimatedPlayPauseIcon';
 
 interface DualMixerModalProps {
@@ -41,7 +41,18 @@ interface DualMixerModalProps {
   onToggleSubPlay: () => void;
   onSubVolumeChange: (v: number) => void;
   onToggleSubMute: () => void;
-  // Deck C (Novel Narration for Song + Novel simultaneous playback)
+  // Deck C (3rd Music for up to 3-Song simultaneous playback)
+  subTrack2: Track | null;
+  isSubPlaying2: boolean;
+  subVolume2: number;
+  isSubMuted2: boolean;
+  onSelectSubTrack2: (track: Track) => void;
+  onClearSubTrack2: () => void;
+  onSwapMainAndSub2: () => void;
+  onToggleSubPlay2: () => void;
+  onSubVolumeChange2: (v: number) => void;
+  onToggleSubMute2: () => void;
+  // Deck D (Novel Narration for Song + Novel simultaneous playback)
   activeNovel: NovelWork | null;
   activeChapter: NovelChapterContent | null;
   isNovelSpeaking: boolean;
@@ -77,6 +88,16 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
   onToggleSubPlay,
   onSubVolumeChange,
   onToggleSubMute,
+  subTrack2,
+  isSubPlaying2,
+  subVolume2,
+  isSubMuted2,
+  onSelectSubTrack2,
+  onClearSubTrack2,
+  onSwapMainAndSub2,
+  onToggleSubPlay2,
+  onSubVolumeChange2,
+  onToggleSubMute2,
   activeNovel,
   activeChapter,
   isNovelSpeaking,
@@ -94,6 +115,7 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
   const [subResults, setSubResults] = useState<Track[]>([]);
   const [isSearchingSub, setIsSearchingSub] = useState(false);
   const subClock = useSubPlaybackClock();
+  const sub2Clock = useSub2PlaybackClock();
 
   if (!isOpen) return null;
 
@@ -145,10 +167,10 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-white tracking-tight">
-                同時再生ミキサー（曲×曲 / 曲×朗読）
+                同時再生ミキサー（最大3曲 / 曲×朗読）
               </h2>
               <p className="text-xs text-neutral-400">
-                複数の曲や小説の朗読を同時に再生して音量を自在にミックス
+                最大3曲や小説の朗読を同時に再生して音量を自在にミックス
               </p>
             </div>
           </div>
@@ -169,29 +191,32 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
           <button
             onClick={() => {
               onMainVolumeChange(30);
-              onSubVolumeChange(80);
+              onSubVolumeChange(55);
+              onSubVolumeChange2(55);
             }}
             className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-xs font-medium text-white cursor-pointer"
           >
-            朗読・BGM控えめ (曲A 30%)
+            朗読・BGM控えめ (A 30%)
           </button>
           <button
             onClick={() => {
-              onMainVolumeChange(75);
-              onSubVolumeChange(75);
+              onMainVolumeChange(60);
+              onSubVolumeChange(60);
+              onSubVolumeChange2(60);
             }}
             className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-xs font-medium text-white cursor-pointer"
           >
-            均等ミックス (75% / 75%)
+            3曲均等 (60%×3)
           </button>
           <button
             onClick={() => {
-              onMainVolumeChange(90);
-              onSubVolumeChange(40);
+              onMainVolumeChange(85);
+              onSubVolumeChange(35);
+              onSubVolumeChange2(35);
             }}
             className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-xs font-medium text-white cursor-pointer"
           >
-            曲Aメイン + 環境音B (90% / 40%)
+            曲Aメイン + 環境音B/C
           </button>
         </div>
 
@@ -355,24 +380,115 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
               </>
             ) : (
               <div className="text-xs text-neutral-400">
-                下から2曲目（BGM・環境音・別の曲）を検索して選ぶとDeck Aと同時に流れます
+                下の検索から2曲目（BGM・環境音・別の曲）を選んでDeck Aと同時に再生できます
               </div>
             )}
+          </div>
 
-            {/* Quick Deck B Picker / Search */}
-            <form onSubmit={handleSearchSub} className="relative pt-1">
-              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-3.5" />
+          {/* DECK C: 3rd Simultaneous Music Track */}
+          <div className="p-4 rounded-xl bg-[#212121] border border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                <Music2 className="w-3.5 h-3.5 text-purple-400" />
+                チャンネル 3 — 同時再生トラック (Deck C)
+              </span>
+              <div className="flex items-center gap-2">
+                {isSubPlaying2 && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-semibold">
+                    同時再生中 {formatSecs(sub2Clock.currentTime)}
+                  </span>
+                )}
+                {subTrack2 && (
+                  <>
+                    <button
+                      onClick={onSwapMainAndSub2}
+                      className="text-neutral-300 hover:text-amber-300 cursor-pointer"
+                      title="メインと入れ替え"
+                      aria-label="Deck Cをメインと入れ替え"
+                    >
+                      <ArrowUpDown className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={onClearSubTrack2}
+                      className="text-neutral-400 hover:text-red-400 cursor-pointer"
+                      title="Deck Cを解除"
+                      aria-label="Deck Cを解除"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {subTrack2 ? (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <img
+                      src={subTrack2.thumbnail}
+                      alt={subTrack2.title}
+                      className="w-11 h-11 rounded-[4px] object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white truncate">{subTrack2.title}</div>
+                      <div className="text-xs text-neutral-400 truncate">{subTrack2.artist}</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={onToggleSubPlay2}
+                    className="w-10 h-10 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <AnimatedPlayPauseIcon isPlaying={isSubPlaying2} className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <button
+                    onClick={onToggleSubMute2}
+                    className="text-neutral-300 hover:text-white cursor-pointer"
+                  >
+                    {isSubMuted2 || subVolume2 === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={isSubMuted2 ? 0 : subVolume2}
+                    onChange={(e) => onSubVolumeChange2(Number(e.target.value))}
+                    className="flex-1 ytm-range"
+                  />
+                  <span className="text-xs text-neutral-300 tabular-nums w-9 text-right">
+                    {isSubMuted2 ? 0 : subVolume2}%
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-neutral-400">
+                下の検索から3曲目を選ぶとDeck A・Bと同時に3曲ミックスできます
+              </div>
+            )}
+          </div>
+
+          {/* Shared Picker / Search for Deck B & Deck C */}
+          <div className="p-4 rounded-xl bg-[#1c1c1c] border border-white/[0.08] space-y-2.5">
+            <div className="text-[11px] font-bold text-neutral-300 flex items-center gap-1.5">
+              <Search className="w-3.5 h-3.5 text-amber-400" />
+              Deck B / Deck C に曲・環境音を追加
+            </div>
+            <form onSubmit={handleSearchSub} className="relative">
+              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={subQuery}
                 onChange={(e) => setSubQuery(e.target.value)}
-                placeholder="Deck Bに追加する曲や環境音を検索（例: 雨音、焚き火、Lo-Fi）..."
+                placeholder="曲や環境音を検索（例: 雨音、焚き火、Lo-Fi）..."
                 className="w-full pl-9 pr-20 py-2 rounded-lg bg-black/40 border border-white/[0.1] text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white/30"
               />
               <button
                 type="submit"
                 disabled={isSearchingSub || !subQuery.trim()}
-                className="absolute right-1.5 top-2 px-3 py-1 rounded-md bg-white text-black text-xs font-bold disabled:opacity-40 cursor-pointer"
+                className="absolute right-1.5 top-1.5 px-3 py-1 rounded-md bg-white text-black text-xs font-bold disabled:opacity-40 cursor-pointer"
               >
                 {isSearchingSub ? '検索中' : '検索'}
               </button>
@@ -392,35 +508,47 @@ export const DualMixerModal: React.FC<DualMixerModalProps> = ({
             </div>
 
             {(subResults.length > 0 || availableTracks.length > 0) && (
-              <div className="max-h-44 overflow-y-auto no-scrollbar divide-y divide-white/[0.06] pt-1">
+              <div className="max-h-48 overflow-y-auto no-scrollbar divide-y divide-white/[0.06] pt-1">
                 {(subResults.length > 0 ? subResults : availableTracks.slice(0, 6)).map((t) => (
                   <div
                     key={`subpick-${t.id}`}
-                    onClick={() => onSelectSubTrack(t)}
-                    className="py-2 px-2 rounded-lg hover:bg-white/[0.08] cursor-pointer flex items-center justify-between gap-2"
+                    className="py-2 px-2 rounded-lg hover:bg-white/[0.06] flex items-center justify-between gap-2"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <img src={t.thumbnail} alt="" className="w-9 h-9 rounded-[4px] object-cover shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-white truncate">{t.title}</div>
                         <div className="text-[11px] text-neutral-400 truncate">{t.artist}</div>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/[0.1] text-white shrink-0">
-                      同時再生
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectSubTrack(t)}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/30 cursor-pointer"
+                      >
+                        Bへ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectSubTrack2(t)}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-purple-500/20 hover:bg-purple-500/35 text-purple-200 border border-purple-400/30 cursor-pointer"
+                      >
+                        Cへ
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* DECK C: Novel Audiobook Narration */}
+          {/* DECK D: Novel Audiobook Narration */}
           <div className="p-4 rounded-xl bg-[#212121] border border-white/[0.08] space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                チャンネル 3 — 小説朗読 (なろう / カクヨム)
+                チャンネル 4 — 小説朗読 (なろう / カクヨム / 他)
               </span>
               {isNovelSpeaking && (
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">
